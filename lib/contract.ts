@@ -2,6 +2,7 @@ import {
   BrowserProvider,
   Contract,
   JsonRpcProvider,
+  Network,
   ZeroAddress,
   isAddress,
   type Eip1193Provider,
@@ -51,16 +52,36 @@ export const SUPPLY_CHAIN_STEPS: BatchStage[] = [
   BatchStage.Dispensed,
 ];
 
+// Verified live PharmaTrace contract deployed on Ethereum Sepolia (11155111)
+export const DEFAULT_CONTRACT_ADDRESS =
+  "0xd580F69808416B7535F1d7600AB7d5059f3Bf629";
+export const DEFAULT_SEPOLIA_RPCS = [
+  "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://sepolia.drpc.org",
+  "https://1rpc.io/sepolia",
+] as const;
+
+const rawEnvContract = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
 export const CONTRACT_ADDRESS =
-  process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL?.trim() ?? "";
+  rawEnvContract && isAddress(rawEnvContract) && rawEnvContract !== ZeroAddress
+    ? rawEnvContract
+    : DEFAULT_CONTRACT_ADDRESS;
+
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_RPC_URL?.trim() || DEFAULT_SEPOLIA_RPCS[0];
 export const TARGET_CHAIN_ID = Number(
   process.env.NEXT_PUBLIC_CHAIN_ID?.trim() || "11155111"
 );
 export const TARGET_CHAIN_NAME =
   process.env.NEXT_PUBLIC_CHAIN_NAME?.trim() || "Sepolia";
 export const BLOCK_EXPLORER_URL =
-  process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL?.trim() ?? "";
+  process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL?.trim() ||
+  "https://sepolia.etherscan.io";
+
+const SEPOLIA_NETWORK = Network.from({
+  name: TARGET_CHAIN_NAME.toLowerCase(),
+  chainId: TARGET_CHAIN_ID,
+});
 
 export const PHARMATRACE_ABI = [
   "constructor()",
@@ -150,45 +171,132 @@ export function isContractConfigured(): boolean {
 }
 
 export function getEthereumProvider(): EthereumProvider | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
+  if (typeof window === "undefined") return null;
   return window.ethereum ?? null;
 }
 
-export function getReadProvider(): {
-  provider: BrowserProvider | JsonRpcProvider;
-  source: "wallet" | "rpc";
+export function getReadRpcUrls(): string[] {
+  const candidates = [RPC_URL, ...DEFAULT_SEPOLIA_RPCS];
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const url of candidates) {
+    const trimmed = url.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      urls.push(trimmed);
+    }
+  }
+  return urls;
+}
+
+/**
+ * Always returns a JsonRpcProvider explicitly pinned to Sepolia (chainId 11155111).
+ * Never relies on window.ethereum / MetaMask for read-only verification.
+ */
+export function getReadProvider(rpcUrl?: string): {
+  provider: JsonRpcProvider;
+  rpcUrl: string;
 } {
-  const ethereum = getEthereumProvider();
-  if (ethereum) {
-    return {
-      provider: new BrowserProvider(ethereum),
-      source: "wallet",
-    };
-  }
+  const targetUrl = rpcUrl?.trim() || getReadRpcUrls()[0];
+  const provider = new JsonRpcProvider(targetUrl, SEPOLIA_NETWORK, {
+    staticNetwork: SEPOLIA_NETWORK,
+  });
+  return { provider, rpcUrl: targetUrl };
+}
 
-  if (RPC_URL) {
-    return {
-      provider: new JsonRpcProvider(RPC_URL),
-      source: "rpc",
-    };
+export function getReadContract(rpcUrl?: string): Contract {
+  if (!isContractConfigured()) {
+    throw new Error(
+      `Invalid contract address configured (${CONTRACT_ADDRESS || "empty"}). Expected deployed Sepolia PharmaTrace address.`
+    );
   }
+  const { provider } = getReadProvider(rpcUrl);
+  return new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
+}
 
-  throw new Error(
-    "No wallet or NEXT_PUBLIC_RPC_URL detected. Connect MetaMask or configure NEXT_PUBLIC_RPC_URL."
+function isBadDataError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const rec = err as { code?: string; message?: string };
+  return (
+    rec.code === "BAD_DATA" ||
+    (typeof rec.message === "string" &&
+      rec.message.includes("could not decode result data"))
   );
 }
 
-export function getReadContract(): Contract {
+function formatReadDiagnostic(
+  method: string,
+  batchId: string | undefined,
+  rpcUrl: string,
+  err: unknown
+): string {
+  const batchPart = batchId ? ` for batch "${batchId}"` : "";
+  if (err && typeof err === "object") {
+    const rec = err as { reason?: string; code?: string };
+    if (typeof rec.reason === "string" && rec.reason.includes("PharmaTrace:")) {
+      return rec.reason.replace(/^PharmaTrace:\s*/, "");
+    }
+    if (isBadDataError(err)) {
+      return `ABI decode failed calling ${method}()${batchPart} on ${CONTRACT_ADDRESS} via ${rpcUrl} (BAD_DATA: empty or mismatched response).`;
+    }
+  }
+  return `Read call ${method}()${batchPart} failed on ${CONTRACT_ADDRESS} via ${rpcUrl}: ${extractErrorMessage(err)}`;
+}
+
+/**
+ * Executes a read-only contract call pinned to Sepolia JsonRpcProvider with:
+ * - explicit provider.getCode(CONTRACT_ADDRESS) verification
+ * - automatic fallback across reliable Sepolia RPC endpoints
+ * - clear diagnostic errors (never raw "could not decode result data")
+ */
+async function withReadContract<T>(
+  method: string,
+  batchId: string | undefined,
+  fn: (contract: Contract, rpcUrl: string) => Promise<T>
+): Promise<T> {
   if (!isContractConfigured()) {
     throw new Error(
-      "Contract address is not configured. Copy .env.example to .env.local and set NEXT_PUBLIC_CONTRACT_ADDRESS."
+      `Contract address is invalid or missing (${CONTRACT_ADDRESS || "empty"}).`
     );
   }
 
-  const { provider } = getReadProvider();
-  return new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
+  const rpcUrls = getReadRpcUrls();
+  let lastError: string | null = null;
+
+  for (const rpcUrl of rpcUrls) {
+    try {
+      const { provider } = getReadProvider(rpcUrl);
+      const code = await provider.getCode(CONTRACT_ADDRESS);
+      if (!code || code === "0x") {
+        const msg = `No contract bytecode found at ${CONTRACT_ADDRESS} on Sepolia (${TARGET_CHAIN_ID}) via ${rpcUrl}. Check NEXT_PUBLIC_CONTRACT_ADDRESS.`;
+        console.warn("[PharmaTrace]", msg);
+        lastError = msg;
+        continue;
+      }
+
+      const contract = new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
+      return await fn(contract, rpcUrl);
+    } catch (err) {
+      const diagnostic = formatReadDiagnostic(method, batchId, rpcUrl, err);
+      console.warn("[PharmaTrace]", diagnostic);
+      lastError = diagnostic;
+
+      // Don't retry other RPCs if the contract cleanly reverted ("batch not found")
+      if (
+        err &&
+        typeof err === "object" &&
+        typeof (err as { reason?: string }).reason === "string" &&
+        (err as { reason: string }).reason.startsWith("PharmaTrace:")
+      ) {
+        throw new Error(diagnostic);
+      }
+    }
+  }
+
+  throw new Error(
+    lastError ??
+      `Unable to execute ${method}() on ${CONTRACT_ADDRESS} across all Sepolia RPC endpoints.`
+  );
 }
 
 export async function getWriteContract(): Promise<{
@@ -199,7 +307,7 @@ export async function getWriteContract(): Promise<{
 }> {
   if (!isContractConfigured()) {
     throw new Error(
-      "Contract address is not configured. Copy .env.example to .env.local and set NEXT_PUBLIC_CONTRACT_ADDRESS."
+      "Contract address is not configured. Set NEXT_PUBLIC_CONTRACT_ADDRESS."
     );
   }
 
@@ -227,9 +335,7 @@ export async function getWriteContract(): Promise<{
 
 export async function switchToTargetNetwork(): Promise<void> {
   const ethereum = getEthereumProvider();
-  if (!ethereum) {
-    throw new Error("No Web3 wallet detected.");
-  }
+  if (!ethereum) throw new Error("No Web3 wallet detected.");
 
   const hexChainId = `0x${TARGET_CHAIN_ID.toString(16)}`;
   await ethereum.request({
@@ -253,61 +359,22 @@ export async function readWalletRoles(address: string): Promise<{
   }
 
   try {
-    let provider: BrowserProvider | JsonRpcProvider;
-    let source: "wallet" | "rpc";
+    return await withReadContract(
+      "regulator/verifiedManufacturers",
+      undefined,
+      async (contract) => {
+        const [regulatorAddr, isManufacturer] = (await Promise.all([
+          contract.regulator(),
+          contract.verifiedManufacturers(address),
+        ])) as [string, boolean];
 
-    const ethereum = getEthereumProvider();
-    if (ethereum) {
-      provider = new BrowserProvider(ethereum);
-      source = "wallet";
-    } else if (RPC_URL) {
-      provider = new JsonRpcProvider(RPC_URL);
-      source = "rpc";
-    } else {
-      throw new Error(
-        "No wallet or NEXT_PUBLIC_RPC_URL detected. Connect MetaMask or configure NEXT_PUBLIC_RPC_URL."
-      );
-    }
-
-    let bytecode: string;
-    try {
-      bytecode = await provider.getCode(CONTRACT_ADDRESS);
-    } catch {
-      if (source === "wallet" && RPC_URL) {
-        provider = new JsonRpcProvider(RPC_URL);
-        source = "rpc";
-        bytecode = await provider.getCode(CONTRACT_ADDRESS);
-      } else {
-        throw new Error(
-          `Could not reach the blockchain RPC to verify contract ${CONTRACT_ADDRESS}. Check your network connection or NEXT_PUBLIC_RPC_URL.`
-        );
+        return {
+          isRegulator: regulatorAddr.toLowerCase() === address.toLowerCase(),
+          isVerifiedManufacturer: Boolean(isManufacturer),
+          regulatorAddress: regulatorAddr,
+        };
       }
-    }
-
-    if (!bytecode || bytecode === "0x") {
-      let networkLabel = `${TARGET_CHAIN_NAME} (chain ID ${TARGET_CHAIN_ID})`;
-      try {
-        const net = await provider.getNetwork();
-        networkLabel = `chain ID ${Number(net.chainId)}`;
-      } catch {
-        // Keep target chain fallback label
-      }
-      throw new Error(
-        `No PharmaTrace contract found at ${CONTRACT_ADDRESS} on ${networkLabel}. Switch your wallet to ${TARGET_CHAIN_NAME} (chain ID ${TARGET_CHAIN_ID}) or verify NEXT_PUBLIC_CONTRACT_ADDRESS in .env.local.`
-      );
-    }
-
-    const contract = new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
-    const [regulatorAddr, isManufacturer] = (await Promise.all([
-      contract.regulator(),
-      contract.verifiedManufacturers(address),
-    ])) as [string, boolean];
-
-    return {
-      isRegulator: regulatorAddr.toLowerCase() === address.toLowerCase(),
-      isVerifiedManufacturer: Boolean(isManufacturer),
-      regulatorAddress: regulatorAddr,
-    };
+    );
   } catch (err) {
     return {
       isRegulator: false,
@@ -393,27 +460,35 @@ export async function fetchBatchBundle(batchId: string): Promise<{
   custody: CustodyRecord[];
   scans: ScanRecord[];
 }> {
-  const contract = getReadContract();
-  const [rawBatch, rawCustody, rawScans] = (await Promise.all([
-    contract.getBatch(batchId),
-    contract.getCustodyHistory(batchId),
-    contract.getScanHistory(batchId),
-  ])) as [RawBatchTuple, RawCustodyTuple[], RawScanTuple[]];
+  const cleanId = parseBatchQrPayload(batchId);
+  if (!cleanId) {
+    throw new Error("Please enter a valid Batch ID.");
+  }
 
-  return {
-    batch: normalizeBatch(rawBatch),
-    custody: rawCustody.map(normalizeCustodyRecord),
-    scans: rawScans.map(normalizeScanRecord),
-  };
+  return withReadContract(
+    "getBatch/getCustodyHistory/getScanHistory",
+    cleanId,
+    async (contract) => {
+      const [rawBatch, rawCustody, rawScans] = (await Promise.all([
+        contract.getBatch(cleanId),
+        contract.getCustodyHistory(cleanId),
+        contract.getScanHistory(cleanId),
+      ])) as [RawBatchTuple, RawCustodyTuple[], RawScanTuple[]];
+
+      return {
+        batch: normalizeBatch(rawBatch),
+        custody: rawCustody.map(normalizeCustodyRecord),
+        scans: rawScans.map(normalizeScanRecord),
+      };
+    }
+  );
 }
 
 export async function fetchAllBatchIds(): Promise<string[]> {
-  if (!isContractConfigured()) {
-    return [];
-  }
-  const contract = getReadContract();
-  const ids = (await contract.getAllBatchIds()) as string[];
-  return Array.from(ids);
+  return withReadContract("getAllBatchIds", undefined, async (contract) => {
+    const ids = (await contract.getAllBatchIds()) as string[];
+    return Array.from(ids);
+  });
 }
 
 export function getAllowedNextStages(current: BatchStage): BatchStage[] {

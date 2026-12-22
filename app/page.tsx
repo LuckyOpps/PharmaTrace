@@ -41,7 +41,6 @@ import {
 } from "lucide-react";
 import {
   BatchStage,
-  CONTRACT_ADDRESS,
   STAGE_DESCRIPTIONS,
   STAGE_LABELS,
   SUPPLY_CHAIN_STEPS,
@@ -1264,11 +1263,6 @@ export default function PharmaTracePage() {
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#00E5FF] opacity-75" />
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-[#00E5FF]" />
                   </span>
-                  {configured ? (
-                    <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] text-slate-300 md:inline-flex">
-                      {shortenAddress(CONTRACT_ADDRESS)}
-                    </span>
-                  ) : null}
                 </div>
                 <p className="hidden truncate font-mono text-[10px] text-slate-500 sm:block">
                   SEPOLIA · CHAIN {TARGET_CHAIN_ID}

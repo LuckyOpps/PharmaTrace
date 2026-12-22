@@ -1,7 +1,13 @@
-import { Contract, JsonRpcProvider, Wallet, ZeroAddress, isAddress } from "ethers";
-import { PHARMATRACE_ABI } from "@/lib/contract";
+import { Contract, JsonRpcProvider, Network, Wallet, ZeroAddress, isAddress } from "ethers";
+import {
+  DEFAULT_CONTRACT_ADDRESS,
+  DEFAULT_SEPOLIA_RPCS,
+  PHARMATRACE_ABI,
+} from "@/lib/contract";
 
 const PRIVATE_KEY_PATTERN = /^(0x)?[0-9a-fA-F]{64}$/;
+const SEPOLIA_CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID?.trim() || "11155111");
+const SEPOLIA_NETWORK = Network.from({ name: "sepolia", chainId: SEPOLIA_CHAIN_ID });
 
 function normalizePrivateKey(raw: string): string | null {
   const trimmed = raw.trim();
@@ -14,10 +20,13 @@ export function getServerContractConfig(): {
   rpcUrl: string;
   relayerPrivateKey: string | null;
 } {
-  const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
+  const rawAddr = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
+  const contractAddress =
+    rawAddr && isAddress(rawAddr) && rawAddr !== ZeroAddress
+      ? rawAddr
+      : DEFAULT_CONTRACT_ADDRESS;
   const rpcUrl =
-    process.env.NEXT_PUBLIC_RPC_URL?.trim() ||
-    "https://ethereum-sepolia-rpc.publicnode.com";
+    process.env.NEXT_PUBLIC_RPC_URL?.trim() || DEFAULT_SEPOLIA_RPCS[0];
   const relayerPrivateKey = normalizePrivateKey(
     process.env.RELAYER_PRIVATE_KEY ?? ""
   );
@@ -55,15 +64,30 @@ export async function getRelayerContract(): Promise<{
     throw new Error("CONTRACT_NOT_CONFIGURED");
   }
 
-  const provider = new JsonRpcProvider(rpcUrl);
-  const bytecode = await provider.getCode(contractAddress);
-  if (!bytecode || bytecode === "0x") {
-    throw new Error("CONTRACT_NOT_DEPLOYED");
+  const candidates = [rpcUrl, ...DEFAULT_SEPOLIA_RPCS].filter(
+    (url, idx, arr) => url && arr.indexOf(url) === idx
+  );
+
+  let lastErr: Error | null = null;
+  for (const url of candidates) {
+    try {
+      const provider = new JsonRpcProvider(url, SEPOLIA_NETWORK, {
+        staticNetwork: SEPOLIA_NETWORK,
+      });
+      const bytecode = await provider.getCode(contractAddress);
+      if (!bytecode || bytecode === "0x") {
+        lastErr = new Error("CONTRACT_NOT_DEPLOYED");
+        continue;
+      }
+      const wallet = new Wallet(relayerPrivateKey, provider);
+      const contract = new Contract(contractAddress, PHARMATRACE_ABI, wallet);
+      return { contract, provider };
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error("RPC_UNREACHABLE");
+    }
   }
 
-  const wallet = new Wallet(relayerPrivateKey, provider);
-  const contract = new Contract(contractAddress, PHARMATRACE_ABI, wallet);
-  return { contract, provider };
+  throw lastErr ?? new Error("CONTRACT_NOT_DEPLOYED");
 }
 
 export function safeRelayerError(err: unknown): {
