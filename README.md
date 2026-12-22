@@ -24,10 +24,13 @@ Counterfeit and diverted medications remain a critical global patient-safety thr
 
 | Field | Value |
 | --- | --- |
+| **GitHub Repository** | [github.com/LuckyOpps/PharmaTrace](https://github.com/LuckyOpps/PharmaTrace) |
+| **Live Web App (Vercel)** | `https://pharma-trace-*.vercel.app` *(replace with exact URL after deployment completes)* |
+| **Vercel Project** | `pharma-trace` (`main` branch, 5 `NEXT_PUBLIC_*` Sepolia env vars) |
 | **Network** | Ethereum Sepolia (`Chain ID: 11155111`) |
 | **Contract Address** | [`0xd580F69808416B7535F1d7600AB7d5059f3Bf629`](https://sepolia.etherscan.io/address/0xd580F69808416B7535F1d7600AB7d5059f3Bf629) |
 | **Solidity Version** | `^0.8.20` (`contracts/PharmaTrace.sol`) |
-| **Verified Sample Batch** | `PT-2026-0001` — Amoxicillin 500mg (`Dispensed`, 2 post-dispense scans logged triggering the **COUNTERFEIT ALERT**) |
+| **Verified Sample Batch** | `PT-2026-0001` — Amoxicillin 500mg, Apex Pharma Labs, 1000 units (`Dispensed`, 2 post-dispense scans logged triggering the **COUNTERFEIT ALERT**) |
 
 ---
 
