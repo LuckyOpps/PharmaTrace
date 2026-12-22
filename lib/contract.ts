@@ -1,0 +1,518 @@
+import {
+  BrowserProvider,
+  Contract,
+  JsonRpcProvider,
+  ZeroAddress,
+  isAddress,
+  type Eip1193Provider,
+} from "ethers";
+
+export enum BatchStage {
+  Manufactured = 0,
+  Distributed = 1,
+  AtPharmacy = 2,
+  Dispensed = 3,
+  Recalled = 4,
+}
+
+export const STAGE_LABELS: Record<BatchStage, string> = {
+  [BatchStage.Manufactured]: "Manufactured",
+  [BatchStage.Distributed]: "Distributed",
+  [BatchStage.AtPharmacy]: "At Pharmacy",
+  [BatchStage.Dispensed]: "Dispensed",
+  [BatchStage.Recalled]: "Recalled",
+};
+
+export const STAGE_DESCRIPTIONS: Record<BatchStage, string> = {
+  [BatchStage.Manufactured]: "Registered by a verified manufacturer",
+  [BatchStage.Distributed]: "In transit or held by a distributor",
+  [BatchStage.AtPharmacy]: "Received by pharmacy for patient dispensing",
+  [BatchStage.Dispensed]: "Dispensed to patient — post-dispense scans tracked",
+  [BatchStage.Recalled]: "Recalled by the regulator — do not dispense or use",
+};
+
+export const STAGE_BADGE_CLASSES: Record<BatchStage, string> = {
+  [BatchStage.Manufactured]:
+    "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-sky-400/30",
+  [BatchStage.Distributed]:
+    "bg-indigo-50 text-indigo-700 ring-indigo-600/20 dark:bg-indigo-950/60 dark:text-indigo-300 dark:ring-indigo-400/30",
+  [BatchStage.AtPharmacy]:
+    "bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-950/60 dark:text-violet-300 dark:ring-violet-400/30",
+  [BatchStage.Dispensed]:
+    "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-400/30",
+  [BatchStage.Recalled]:
+    "bg-amber-50 text-amber-800 ring-amber-600/30 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-400/30",
+};
+
+export const SUPPLY_CHAIN_STEPS: BatchStage[] = [
+  BatchStage.Manufactured,
+  BatchStage.Distributed,
+  BatchStage.AtPharmacy,
+  BatchStage.Dispensed,
+];
+
+export const CONTRACT_ADDRESS =
+  process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
+export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL?.trim() ?? "";
+export const TARGET_CHAIN_ID = Number(
+  process.env.NEXT_PUBLIC_CHAIN_ID?.trim() || "11155111"
+);
+export const TARGET_CHAIN_NAME =
+  process.env.NEXT_PUBLIC_CHAIN_NAME?.trim() || "Sepolia";
+export const BLOCK_EXPLORER_URL =
+  process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL?.trim() ?? "";
+
+export const PHARMATRACE_ABI = [
+  "constructor()",
+  "function regulator() view returns (address)",
+  "function verifiedManufacturers(address) view returns (bool)",
+  "function transferRegulator(address newRegulator)",
+  "function setManufacturer(address manufacturer, bool verified)",
+  "function registerBatch(string batchId, string drugName, string manufacturerName, uint256 quantity, uint64 expiryDate)",
+  "function transferCustody(string batchId, address to, uint8 nextStage, string note)",
+  "function recallBatch(string batchId, string reason)",
+  "function logScan(string batchId, string location) returns (bool counterfeitAlert)",
+  "function batchExists(string batchId) view returns (bool)",
+  "function getBatch(string batchId) view returns (tuple(string batchId, string drugName, string manufacturerName, address manufacturer, address currentCustodian, uint64 manufacturedAt, uint64 expiryDate, uint256 quantity, uint8 stage, bool exists, uint256 totalScans, uint256 postDispenseScanCount, bool counterfeitFlagged))",
+  "function getCustodyHistory(string batchId) view returns (tuple(address from, address to, uint8 stage, uint64 timestamp, string note)[])",
+  "function getScanHistory(string batchId) view returns (tuple(address scanner, uint64 timestamp, string location, uint8 stageAtScan, bool flaggedCounterfeit)[])",
+  "function getAllBatchIds() view returns (string[])",
+  "function getBatchCount() view returns (uint256)",
+  "event RegulatorTransferred(address indexed previousRegulator, address indexed newRegulator)",
+  "event ManufacturerVerificationUpdated(address indexed manufacturer, bool verified)",
+  "event BatchCreated(string indexed batchIdIndexed, string batchId, string drugName, address indexed manufacturer, uint256 quantity, uint64 expiryDate)",
+  "event CustodyTransferred(string indexed batchIdIndexed, string batchId, address indexed from, address indexed to, uint8 newStage, uint64 timestamp, string note)",
+  "event BatchRecalled(string indexed batchIdIndexed, string batchId, address indexed regulator, uint64 timestamp, string reason)",
+  "event ScanLogged(string indexed batchIdIndexed, string batchId, address indexed scanner, uint8 stageAtScan, uint64 timestamp, string location, bool counterfeitAlert)",
+  "event CounterfeitAlert(string indexed batchIdIndexed, string batchId, address indexed scanner, uint256 postDispenseScanCount, uint64 timestamp, string location)",
+] as const;
+
+export interface BatchData {
+  batchId: string;
+  drugName: string;
+  manufacturerName: string;
+  manufacturer: string;
+  currentCustodian: string;
+  manufacturedAt: number;
+  expiryDate: number;
+  quantity: string;
+  stage: BatchStage;
+  exists: boolean;
+  totalScans: number;
+  postDispenseScanCount: number;
+  counterfeitFlagged: boolean;
+}
+
+export interface CustodyRecord {
+  from: string;
+  to: string;
+  stage: BatchStage;
+  timestamp: number;
+  note: string;
+}
+
+export interface ScanRecord {
+  scanner: string;
+  timestamp: number;
+  location: string;
+  stageAtScan: BatchStage;
+  flaggedCounterfeit: boolean;
+}
+
+export interface WalletSnapshot {
+  address: string;
+  chainId: number;
+  isRegulator: boolean;
+  isVerifiedManufacturer: boolean;
+  regulatorAddress: string;
+}
+
+export interface EthereumProvider extends Eip1193Provider {
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (
+    event: string,
+    listener: (...args: unknown[]) => void
+  ) => void;
+}
+
+declare global {
+  interface Window {
+    ethereum?: EthereumProvider;
+  }
+}
+
+export function isContractConfigured(): boolean {
+  return (
+    CONTRACT_ADDRESS.length > 0 &&
+    isAddress(CONTRACT_ADDRESS) &&
+    CONTRACT_ADDRESS !== ZeroAddress
+  );
+}
+
+export function getEthereumProvider(): EthereumProvider | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.ethereum ?? null;
+}
+
+export function getReadProvider(): {
+  provider: BrowserProvider | JsonRpcProvider;
+  source: "wallet" | "rpc";
+} {
+  const ethereum = getEthereumProvider();
+  if (ethereum) {
+    return {
+      provider: new BrowserProvider(ethereum),
+      source: "wallet",
+    };
+  }
+
+  if (RPC_URL) {
+    return {
+      provider: new JsonRpcProvider(RPC_URL),
+      source: "rpc",
+    };
+  }
+
+  throw new Error(
+    "No wallet or NEXT_PUBLIC_RPC_URL detected. Connect MetaMask or configure NEXT_PUBLIC_RPC_URL."
+  );
+}
+
+export function getReadContract(): Contract {
+  if (!isContractConfigured()) {
+    throw new Error(
+      "Contract address is not configured. Copy .env.example to .env.local and set NEXT_PUBLIC_CONTRACT_ADDRESS."
+    );
+  }
+
+  const { provider } = getReadProvider();
+  return new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
+}
+
+export async function getWriteContract(): Promise<{
+  contract: Contract;
+  provider: BrowserProvider;
+  address: string;
+  chainId: number;
+}> {
+  if (!isContractConfigured()) {
+    throw new Error(
+      "Contract address is not configured. Copy .env.example to .env.local and set NEXT_PUBLIC_CONTRACT_ADDRESS."
+    );
+  }
+
+  const ethereum = getEthereumProvider();
+  if (!ethereum) {
+    throw new Error(
+      "No Web3 wallet detected. Please install MetaMask to sign transactions."
+    );
+  }
+
+  const provider = new BrowserProvider(ethereum);
+  await provider.send("eth_requestAccounts", []);
+  const signer = await provider.getSigner();
+  const network = await provider.getNetwork();
+  const address = await signer.getAddress();
+  const contract = new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, signer);
+
+  return {
+    contract,
+    provider,
+    address,
+    chainId: Number(network.chainId),
+  };
+}
+
+export async function switchToTargetNetwork(): Promise<void> {
+  const ethereum = getEthereumProvider();
+  if (!ethereum) {
+    throw new Error("No Web3 wallet detected.");
+  }
+
+  const hexChainId = `0x${TARGET_CHAIN_ID.toString(16)}`;
+  await ethereum.request({
+    method: "wallet_switchEthereumChain",
+    params: [{ chainId: hexChainId }],
+  });
+}
+
+export async function readWalletRoles(address: string): Promise<{
+  isRegulator: boolean;
+  isVerifiedManufacturer: boolean;
+  regulatorAddress: string;
+  error?: string;
+}> {
+  if (!isContractConfigured() || !isAddress(address)) {
+    return {
+      isRegulator: false,
+      isVerifiedManufacturer: false,
+      regulatorAddress: "",
+    };
+  }
+
+  try {
+    let provider: BrowserProvider | JsonRpcProvider;
+    let source: "wallet" | "rpc";
+
+    const ethereum = getEthereumProvider();
+    if (ethereum) {
+      provider = new BrowserProvider(ethereum);
+      source = "wallet";
+    } else if (RPC_URL) {
+      provider = new JsonRpcProvider(RPC_URL);
+      source = "rpc";
+    } else {
+      throw new Error(
+        "No wallet or NEXT_PUBLIC_RPC_URL detected. Connect MetaMask or configure NEXT_PUBLIC_RPC_URL."
+      );
+    }
+
+    let bytecode: string;
+    try {
+      bytecode = await provider.getCode(CONTRACT_ADDRESS);
+    } catch {
+      if (source === "wallet" && RPC_URL) {
+        provider = new JsonRpcProvider(RPC_URL);
+        source = "rpc";
+        bytecode = await provider.getCode(CONTRACT_ADDRESS);
+      } else {
+        throw new Error(
+          `Could not reach the blockchain RPC to verify contract ${CONTRACT_ADDRESS}. Check your network connection or NEXT_PUBLIC_RPC_URL.`
+        );
+      }
+    }
+
+    if (!bytecode || bytecode === "0x") {
+      let networkLabel = `${TARGET_CHAIN_NAME} (chain ID ${TARGET_CHAIN_ID})`;
+      try {
+        const net = await provider.getNetwork();
+        networkLabel = `chain ID ${Number(net.chainId)}`;
+      } catch {
+        // Keep target chain fallback label
+      }
+      throw new Error(
+        `No PharmaTrace contract found at ${CONTRACT_ADDRESS} on ${networkLabel}. Switch your wallet to ${TARGET_CHAIN_NAME} (chain ID ${TARGET_CHAIN_ID}) or verify NEXT_PUBLIC_CONTRACT_ADDRESS in .env.local.`
+      );
+    }
+
+    const contract = new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
+    const [regulatorAddr, isManufacturer] = (await Promise.all([
+      contract.regulator(),
+      contract.verifiedManufacturers(address),
+    ])) as [string, boolean];
+
+    return {
+      isRegulator: regulatorAddr.toLowerCase() === address.toLowerCase(),
+      isVerifiedManufacturer: Boolean(isManufacturer),
+      regulatorAddress: regulatorAddr,
+    };
+  } catch (err) {
+    return {
+      isRegulator: false,
+      isVerifiedManufacturer: false,
+      regulatorAddress: "",
+      error: extractErrorMessage(err),
+    };
+  }
+}
+
+type RawBatchTuple = {
+  batchId: string;
+  drugName: string;
+  manufacturerName: string;
+  manufacturer: string;
+  currentCustodian: string;
+  manufacturedAt: bigint;
+  expiryDate: bigint;
+  quantity: bigint;
+  stage: bigint;
+  exists: boolean;
+  totalScans: bigint;
+  postDispenseScanCount: bigint;
+  counterfeitFlagged: boolean;
+};
+
+type RawCustodyTuple = {
+  from: string;
+  to: string;
+  stage: bigint;
+  timestamp: bigint;
+  note: string;
+};
+
+type RawScanTuple = {
+  scanner: string;
+  timestamp: bigint;
+  location: string;
+  stageAtScan: bigint;
+  flaggedCounterfeit: boolean;
+};
+
+export function normalizeBatch(raw: RawBatchTuple): BatchData {
+  return {
+    batchId: raw.batchId,
+    drugName: raw.drugName,
+    manufacturerName: raw.manufacturerName,
+    manufacturer: raw.manufacturer,
+    currentCustodian: raw.currentCustodian,
+    manufacturedAt: Number(raw.manufacturedAt),
+    expiryDate: Number(raw.expiryDate),
+    quantity: raw.quantity.toString(),
+    stage: Number(raw.stage) as BatchStage,
+    exists: raw.exists,
+    totalScans: Number(raw.totalScans),
+    postDispenseScanCount: Number(raw.postDispenseScanCount),
+    counterfeitFlagged: raw.counterfeitFlagged,
+  };
+}
+
+export function normalizeCustodyRecord(raw: RawCustodyTuple): CustodyRecord {
+  return {
+    from: raw.from,
+    to: raw.to,
+    stage: Number(raw.stage) as BatchStage,
+    timestamp: Number(raw.timestamp),
+    note: raw.note,
+  };
+}
+
+export function normalizeScanRecord(raw: RawScanTuple): ScanRecord {
+  return {
+    scanner: raw.scanner,
+    timestamp: Number(raw.timestamp),
+    location: raw.location,
+    stageAtScan: Number(raw.stageAtScan) as BatchStage,
+    flaggedCounterfeit: raw.flaggedCounterfeit,
+  };
+}
+
+export async function fetchBatchBundle(batchId: string): Promise<{
+  batch: BatchData;
+  custody: CustodyRecord[];
+  scans: ScanRecord[];
+}> {
+  const contract = getReadContract();
+  const [rawBatch, rawCustody, rawScans] = (await Promise.all([
+    contract.getBatch(batchId),
+    contract.getCustodyHistory(batchId),
+    contract.getScanHistory(batchId),
+  ])) as [RawBatchTuple, RawCustodyTuple[], RawScanTuple[]];
+
+  return {
+    batch: normalizeBatch(rawBatch),
+    custody: rawCustody.map(normalizeCustodyRecord),
+    scans: rawScans.map(normalizeScanRecord),
+  };
+}
+
+export async function fetchAllBatchIds(): Promise<string[]> {
+  if (!isContractConfigured()) {
+    return [];
+  }
+  const contract = getReadContract();
+  const ids = (await contract.getAllBatchIds()) as string[];
+  return Array.from(ids);
+}
+
+export function getAllowedNextStages(current: BatchStage): BatchStage[] {
+  switch (current) {
+    case BatchStage.Manufactured:
+      return [
+        BatchStage.Distributed,
+        BatchStage.AtPharmacy,
+        BatchStage.Dispensed,
+      ];
+    case BatchStage.Distributed:
+      return [
+        BatchStage.Distributed,
+        BatchStage.AtPharmacy,
+        BatchStage.Dispensed,
+      ];
+    case BatchStage.AtPharmacy:
+      return [BatchStage.Dispensed];
+    default:
+      return [];
+  }
+}
+
+export function encodeBatchQrPayload(batchId: string): string {
+  return JSON.stringify({
+    app: "pharmatrace",
+    v: 1,
+    batchId: batchId.trim(),
+  });
+}
+
+export function parseBatchQrPayload(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "batchId" in parsed &&
+      typeof (parsed as { batchId: unknown }).batchId === "string"
+    ) {
+      return (parsed as { batchId: string }).batchId.trim();
+    }
+  } catch {
+    // Plain batchId QR code fallback
+  }
+
+  return trimmed;
+}
+
+export function shortenAddress(addr: string): string {
+  if (!addr || addr === ZeroAddress) return "Origin (Mint)";
+  if (addr.length < 10) return addr;
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+export function formatTimestamp(unixSeconds: number): string {
+  if (!unixSeconds) return "—";
+  return new Date(unixSeconds * 1000).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function formatDateOnly(unixSeconds: number): string {
+  if (!unixSeconds) return "—";
+  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function getExplorerTxUrl(txHash: string): string | null {
+  if (!BLOCK_EXPLORER_URL || !txHash) return null;
+  const base = BLOCK_EXPLORER_URL.replace(/\/$/, "");
+  return `${base}/tx/${txHash}`;
+}
+
+export function extractErrorMessage(err: unknown): string {
+  if (typeof err === "string") return err;
+  if (err && typeof err === "object") {
+    const record = err as {
+      code?: string | number;
+      shortMessage?: string;
+      reason?: string;
+      message?: string;
+    };
+    if (record.code === "ACTION_REJECTED" || record.code === 4001) {
+      return "Transaction was rejected in your wallet.";
+    }
+    if (record.reason) return record.reason;
+    if (record.shortMessage) return record.shortMessage;
+    if (record.message) return record.message;
+  }
+  return "An unexpected error occurred.";
+}
