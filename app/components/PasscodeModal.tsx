@@ -29,9 +29,8 @@ const ROLE_CARDS: Array<{
   description: string;
   requiresPasscode: boolean;
   icon: typeof Factory;
-  accentText: string;
-  activeRing: string;
-  iconBg: string;
+  activeClass: string;
+  iconClass: string;
 }> = [
   {
     key: "ADMIN",
@@ -39,9 +38,8 @@ const ROLE_CARDS: Array<{
     description: "Manufacture, recall, transfer & verify batches",
     requiresPasscode: true,
     icon: Factory,
-    accentText: "text-indigo-300",
-    activeRing: "border-indigo-400/70 bg-indigo-500/12",
-    iconBg: "bg-indigo-500/20 text-indigo-300",
+    activeClass: "border-[#3E6AE1] bg-[#3E6AE1]/[0.05]",
+    iconClass: "bg-slate-900 text-white",
   },
   {
     key: "SUPPLY_CHAIN",
@@ -49,9 +47,8 @@ const ROLE_CARDS: Array<{
     description: "Transfer custody & verify shipments",
     requiresPasscode: true,
     icon: Truck,
-    accentText: "text-sky-300",
-    activeRing: "border-sky-400/70 bg-sky-500/12",
-    iconBg: "bg-sky-500/20 text-sky-300",
+    activeClass: "border-[#3E6AE1] bg-[#3E6AE1]/[0.05]",
+    iconClass: "bg-[#3E6AE1] text-white",
   },
   {
     key: "VERIFIER",
@@ -59,9 +56,8 @@ const ROLE_CARDS: Array<{
     description: "Verify & scan authenticity — always open",
     requiresPasscode: false,
     icon: ScanLine,
-    accentText: "text-emerald-300",
-    activeRing: "border-emerald-400/70 bg-emerald-500/12",
-    iconBg: "bg-emerald-500/20 text-emerald-300",
+    activeClass: "border-emerald-600 bg-emerald-50",
+    iconClass: "bg-emerald-600 text-white",
   },
 ];
 
@@ -88,7 +84,6 @@ export function PasscodeModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    // Public role needs no passcode — log out cleanly if requested
     if (selectedTier === "VERIFIER") {
       setSubmitting(true);
       setError(null);
@@ -150,34 +145,34 @@ export function PasscodeModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1020]/70 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
         >
           <motion.div
             key="passcode-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="passcode-modal-title"
-            initial={{ opacity: 0, scale: 0.95, y: 16, filter: "blur(8px)" }}
+            initial={{ opacity: 0, scale: 0.96, y: 14, filter: "blur(6px)" }}
             animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.96, y: 10, filter: "blur(6px)" }}
+            exit={{ opacity: 0, scale: 0.97, y: 8, filter: "blur(4px)" }}
             transition={{ type: "spring", stiffness: 360, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-2026 w-full max-w-md rounded-3xl p-6 sm:p-7"
+            className="w-full max-w-md rounded-md border border-slate-200 bg-white p-6 shadow-2xl sm:p-7"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-indigo-300 shadow-inner">
-                  <KeyRound className="h-5 w-5" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-[4px] bg-slate-900 text-white">
+                  <KeyRound className="h-4.5 w-4.5" />
                 </div>
                 <div>
                   <h2
                     id="passcode-modal-title"
-                    className="text-lg font-bold tracking-tight text-white"
+                    className="text-lg font-semibold tracking-tight text-slate-900"
                   >
                     Role Access
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-500">
                     Enter your passcode to unlock chain actions
                   </p>
                 </div>
@@ -186,7 +181,7 @@ export function PasscodeModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close role access modal"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-400 transition hover:bg-white/10 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -195,7 +190,7 @@ export function PasscodeModal({
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
               {/* Interactive Tier Selector Cards */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-400">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   Select access tier
                 </p>
                 <div className="grid grid-cols-1 gap-2">
@@ -206,49 +201,49 @@ export function PasscodeModal({
                       <motion.button
                         key={tier.key}
                         type="button"
-                        whileTap={{ scale: 0.985 }}
+                        whileTap={{ scale: 0.99 }}
                         onClick={() => {
                           setSelectedTier(tier.key);
                           setError(null);
                         }}
-                        className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                        className={`flex w-full items-center justify-between gap-3 rounded-[4px] border p-3.5 text-left transition ${
                           isSelected
-                            ? tier.activeRing
-                            : "border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]"
+                            ? tier.activeClass
+                            : "border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white"
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tier.iconBg}`}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] ${tier.iconClass}`}
                           >
                             <Icon className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">
-                            <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                               {tier.title}
                               {!tier.requiresPasscode ? (
-                                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                                <span className="rounded-[3px] bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
                                   Open
                                 </span>
                               ) : null}
                             </p>
-                            <p className="truncate text-xs text-slate-400">
+                            <p className="truncate text-xs text-slate-500">
                               {tier.description}
                             </p>
                           </div>
                         </div>
 
                         <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                             isSelected
-                              ? "border-transparent bg-white text-slate-950"
-                              : "border-white/15 text-slate-500"
+                              ? "border-transparent bg-slate-900 text-white"
+                              : "border-slate-300 text-slate-400"
                           }`}
                         >
                           {isSelected ? (
-                            <Check className="h-3.5 w-3.5" />
+                            <Check className="h-3 w-3" />
                           ) : tier.requiresPasscode ? (
-                            <Lock className="h-3 w-3" />
+                            <Lock className="h-2.5 w-2.5" />
                           ) : null}
                         </span>
                       </motion.button>
@@ -257,7 +252,7 @@ export function PasscodeModal({
                 </div>
               </div>
 
-              {/* Pill Passcode Input with Show/Hide Toggle */}
+              {/* Passcode Input with Show/Hide Toggle */}
               <AnimatePresence initial={false} mode="wait">
                 {needsPasscode ? (
                   <motion.div
@@ -270,7 +265,7 @@ export function PasscodeModal({
                   >
                     <label
                       htmlFor="rolePasscode"
-                      className="mb-1.5 block text-xs font-medium text-slate-300"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
                     >
                       Passcode
                     </label>
@@ -287,13 +282,13 @@ export function PasscodeModal({
                           if (error) setError(null);
                         }}
                         placeholder="Enter passcode"
-                        className="input-2026 min-h-[48px] w-full rounded-full px-5 pr-12 text-center font-mono text-base tracking-[0.26em] outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/25"
+                        className="input-editorial min-h-[46px] w-full rounded-[4px] px-4 pr-11 text-center font-mono text-base tracking-[0.26em] outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPasscode((prev) => !prev)}
                         aria-label={showPasscode ? "Hide passcode" : "Show passcode"}
-                        className="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/10 hover:text-white"
+                        className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[4px] text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
                       >
                         {showPasscode ? (
                           <EyeOff className="h-4 w-4" />
@@ -309,7 +304,7 @@ export function PasscodeModal({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200"
+                    className="rounded-[4px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
                   >
                     Public Verifier requires no passcode. You can scan QR codes and verify batches freely.
                   </motion.p>
@@ -323,7 +318,7 @@ export function PasscodeModal({
                     initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
-                    className="rounded-2xl border border-rose-500/35 bg-rose-500/12 px-4 py-2.5 text-xs font-medium text-rose-200"
+                    className="rounded-[4px] border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700"
                   >
                     {error}
                   </motion.p>
@@ -335,16 +330,15 @@ export function PasscodeModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[46px] flex-1 rounded-full border border-white/12 bg-white/[0.04] px-4 text-sm font-medium text-slate-200 transition hover:bg-white/10"
+                  className="min-h-[44px] flex-1 rounded-[4px] border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <motion.button
                   type="submit"
                   disabled={submitting}
-                  whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
-                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-slate-100 disabled:opacity-60"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[4px] bg-[#3E6AE1] px-4 text-sm font-medium text-white transition hover:bg-[#3459C7] disabled:opacity-60"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
