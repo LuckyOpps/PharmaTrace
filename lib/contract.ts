@@ -535,6 +535,18 @@ export function parseBatchQrPayload(raw: string): string {
       return (parsed as { batchId: string }).batchId.trim();
     }
   } catch {
+    // Check URL deep-link or plain batchId fallback below
+  }
+
+  try {
+    if (/^https?:\/\//i.test(trimmed)) {
+      const url = new URL(trimmed);
+      const fromParam = url.searchParams.get("batch");
+      if (fromParam && fromParam.trim()) {
+        return fromParam.trim();
+      }
+    }
+  } catch {
     // Plain batchId QR code fallback
   }
 
@@ -571,6 +583,14 @@ export function getExplorerTxUrl(txHash: string): string | null {
   if (!BLOCK_EXPLORER_URL || !txHash) return null;
   const base = BLOCK_EXPLORER_URL.replace(/\/$/, "");
   return `${base}/tx/${txHash}`;
+}
+
+export function getExplorerContractUrl(): string {
+  const base = (BLOCK_EXPLORER_URL || "https://sepolia.etherscan.io").replace(
+    /\/$/,
+    ""
+  );
+  return `${base}/address/${CONTRACT_ADDRESS}`;
 }
 
 export function extractErrorMessage(err: unknown): string {

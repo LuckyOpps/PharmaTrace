@@ -20,10 +20,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  Clock,
   Copy,
   Download,
   ExternalLink,
   Factory,
+  History,
   Info,
   KeyRound,
   Loader2,
@@ -37,6 +39,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Thermometer,
   Truck,
 } from "lucide-react";
 import {
@@ -46,7 +49,6 @@ import {
   SUPPLY_CHAIN_STEPS,
   TARGET_CHAIN_ID,
   TARGET_CHAIN_NAME,
-  encodeBatchQrPayload,
   extractErrorMessage,
   fetchAllBatchIds,
   fetchBatchBundle,
@@ -54,6 +56,7 @@ import {
   formatTimestamp,
   getAllowedNextStages,
   getEthereumProvider,
+  getExplorerContractUrl,
   getExplorerTxUrl,
   getWriteContract,
   isContractConfigured,
@@ -66,6 +69,11 @@ import {
   type ScanRecord,
   type WalletSnapshot,
 } from "@/lib/contract";
+import {
+  buildBatchDeepLink,
+  downloadQrLabelPng,
+  type QrLabelStatusTone,
+} from "@/lib/qr-label";
 import { PasscodeModal, type AppRole } from "@/app/components/PasscodeModal";
 import {
   AnimatedCounter,
@@ -101,6 +109,95 @@ interface StatusBanner {
   detail?: string;
   txHash?: string;
   relayed?: boolean;
+}
+
+const RECENT_SCANS_STORAGE_KEY = "pharmatrace_recent_scans";
+const MAX_RECENT_SCANS = 5;
+
+function triggerAlertHaptic(): void {
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      navigator.vibrate([120, 60, 120]);
+    }
+  } catch {
+    // Ignore on browsers/devices without Vibration API
+  }
+}
+
+function getShelfLifeMeta(batch: BatchData): {
+  label: string;
+  classes: string;
+  title: string;
+} {
+  if (batch.expiryDate > 0) {
+    const msRemaining = batch.expiryDate * 1000 - Date.now();
+    const daysRemaining = Math.ceil(msRemaining / 86_400_000);
+    const formattedExpiry = formatDateOnly(batch.expiryDate);
+
+    if (daysRemaining < 0) {
+      const overdue = Math.abs(daysRemaining);
+      return {
+        label: `Expired · ${overdue}d ago`,
+        classes: "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/35",
+        title: `On-chain expiry date: ${formattedExpiry}`,
+      };
+    }
+
+    if (daysRemaining <= 30) {
+      return {
+        label: `Expiring soon · ${daysRemaining}d left`,
+        classes: "bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/35",
+        title: `On-chain expiry date: ${formattedExpiry}`,
+      };
+    }
+
+    const spanLabel =
+      daysRemaining >= 60
+        ? `${Math.floor(daysRemaining / 30)}mo left`
+        : `${daysRemaining}d left`;
+    return {
+      label: `Shelf-life · ${spanLabel}`,
+      classes: "bg-emerald-500/12 text-emerald-200 ring-1 ring-emerald-400/30",
+      title: `On-chain expiry date: ${formattedExpiry}`,
+    };
+  }
+
+  if (batch.manufacturedAt > 0) {
+    const ageDays = Math.max(
+      0,
+      Math.floor((Date.now() - batch.manufacturedAt * 1000) / 86_400_000)
+    );
+    return {
+      label: `Manufactured · ${ageDays}d ago`,
+      classes: "bg-slate-500/15 text-slate-200 ring-1 ring-white/12",
+      title: `On-chain manufactured date: ${formatDateOnly(batch.manufacturedAt)}`,
+    };
+  }
+
+  return {
+    label: "Shelf-life · Unrecorded",
+    classes: "bg-slate-500/15 text-slate-300 ring-1 ring-white/12",
+    title: "No expiry timestamp recorded on-chain",
+  };
+}
+
+function getVerifyLabelMeta(
+  batch: BatchData,
+  alertFlag: boolean | null
+): { statusLabel: string; statusTone: QrLabelStatusTone } {
+  if (batch.counterfeitFlagged || alertFlag) {
+    return { statusLabel: "Counterfeit Alert", statusTone: "alert" };
+  }
+  if (batch.stage === BatchStage.Recalled) {
+    return { statusLabel: "Recalled", statusTone: "recalled" };
+  }
+  if (batch.stage === BatchStage.Dispensed) {
+    return { statusLabel: "Dispensed", statusTone: "dispensed" };
+  }
+  return { statusLabel: "Authentic", statusTone: "verified" };
 }
 
 const STAGE_BADGE_2026: Record<BatchStage, string> = {
@@ -220,27 +317,78 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
   }
 
   return (
-    <ol className="relative space-y-2.5 before:absolute before:bottom-4 before:left-[11px] before:top-4 before:w-px before:bg-white/12">
+    <ol className="relative space-y-2.5 before:absolute before:bottom-4 before:left-[11px] before:top-4 before:w-px before:bg-gradient-to-b before:from-slate-500/40 before:via-sky-400/35 before:to-emerald-400/50">
       {records.map((rec, idx) => {
         const isOpen = expandedIdx === idx;
+        const isLatest = idx === records.length - 1;
+        const isRecalled = rec.stage === BatchStage.Recalled;
+        const dotColor = isRecalled
+          ? "border-rose-400 bg-rose-400"
+          : isLatest
+            ? "border-emerald-300 bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.75)]"
+            : isOpen
+              ? "border-sky-300 bg-sky-400"
+              : "border-slate-500 bg-[#0B1020]";
+        const haloColor = isRecalled ? "bg-rose-400/60" : "bg-emerald-400/60";
+
         return (
-          <li key={`${rec.timestamp}-${idx}`} className="relative pl-7">
-            <span
-              className={`absolute left-[6px] top-4 h-2.5 w-2.5 rounded-full border-2 border-indigo-400 transition-colors ${
-                isOpen ? "bg-indigo-400" : "bg-[#0B1020]"
+          <motion.li
+            key={`${rec.timestamp}-${idx}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.3,
+              delay: Math.min(idx * 0.06, 0.35),
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="relative pl-7"
+          >
+            <span className="absolute left-[6px] top-4 flex h-2.5 w-2.5 items-center justify-center">
+              {isLatest ? (
+                <span
+                  aria-hidden="true"
+                  className={`absolute inline-flex h-4 w-4 animate-ping rounded-full ${haloColor}`}
+                />
+              ) : null}
+              <span
+                className={`relative h-2.5 w-2.5 rounded-full border-2 transition-colors ${dotColor}`}
+              />
+            </span>
+            <div
+              className={`glass-2026-inset overflow-hidden rounded-2xl transition hover:border-white/20 ${
+                isLatest && !isRecalled
+                  ? "border-emerald-400/30"
+                  : isLatest && isRecalled
+                    ? "border-rose-400/35"
+                    : ""
               }`}
-            />
-            <div className="glass-2026-inset overflow-hidden rounded-2xl transition hover:border-white/18">
+            >
               <button
                 type="button"
                 onClick={() => setExpandedIdx(isOpen ? null : idx)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                className="flex min-h-[48px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
               >
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <StageBadge stage={rec.stage} />
-                  <span className="truncate font-mono text-[11px] text-slate-300">
-                    {shortenAddress(rec.from)} → {shortenAddress(rec.to)}
-                  </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StageBadge stage={rec.stage} />
+                    {isLatest ? (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                          isRecalled
+                            ? "bg-rose-500/15 text-rose-200"
+                            : "bg-emerald-500/15 text-emerald-200"
+                        }`}
+                      >
+                        Latest hop
+                      </span>
+                    ) : null}
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {formatTimestamp(rec.timestamp)}
+                    </span>
+                  </div>
+                  <p className="truncate text-[11px] text-slate-300">
+                    {rec.note || "Verified custody checkpoint"}
+                  </p>
                 </div>
                 <motion.span
                   animate={{ rotate: isOpen ? 180 : 0 }}
@@ -280,8 +428,8 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-                        <span className="text-slate-300">
-                          {rec.note || "Verified custody checkpoint"}
+                        <span className="font-mono text-[10px] text-sky-300">
+                          {shortenAddress(rec.from)} → {shortenAddress(rec.to)}
                         </span>
                         <span className="font-mono text-[10px] text-slate-400">
                           {formatTimestamp(rec.timestamp)}
@@ -292,7 +440,7 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
                 ) : null}
               </AnimatePresence>
             </div>
-          </li>
+          </motion.li>
         );
       })}
     </ol>
@@ -429,6 +577,45 @@ export default function PharmaTracePage() {
   const [verifiedCustody, setVerifiedCustody] = useState<CustodyRecord[]>([]);
   const [verifiedScans, setVerifiedScans] = useState<ScanRecord[]>([]);
   const [lastScanAlert, setLastScanAlert] = useState<boolean | null>(null);
+  const [verifyError, setVerifyError] = useState<{
+    batchId: string;
+    message: string;
+    isNotFound: boolean;
+  } | null>(null);
+  const [lastVerifyTxHash, setLastVerifyTxHash] = useState<string | null>(null);
+  const [recentScans, setRecentScans] = useState<string[]>([]);
+  const verifyQrWrapperRef = useRef<HTMLDivElement | null>(null);
+  const hasDeepLinkRef = useRef(false);
+  const deepLinkTriggeredRef = useRef(false);
+
+  const pushRecentScan = useCallback((batchId: string) => {
+    const clean = batchId.trim();
+    if (!clean) return;
+    setRecentScans((prev) => {
+      const next = [clean, ...prev.filter((id) => id !== clean)].slice(
+        0,
+        MAX_RECENT_SCANS
+      );
+      try {
+        window.localStorage.setItem(
+          RECENT_SCANS_STORAGE_KEY,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage quota / privacy mode errors
+      }
+      return next;
+    });
+  }, []);
+
+  const clearRecentScans = useCallback(() => {
+    setRecentScans([]);
+    try {
+      window.localStorage.removeItem(RECENT_SCANS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const isWrongChain =
     wallet !== null &&
@@ -479,8 +666,10 @@ export default function PharmaTracePage() {
         if (cancelled) return;
         if (data.role) {
           setRole(data.role);
-          if (data.role === "ADMIN") setActiveTab("manufacturer");
-          else if (data.role === "SUPPLY_CHAIN") setActiveTab("custody");
+          if (!hasDeepLinkRef.current) {
+            if (data.role === "ADMIN") setActiveTab("manufacturer");
+            else if (data.role === "SUPPLY_CHAIN") setActiveTab("custody");
+          }
         }
         setRelayerEnabled(Boolean(data.relayerEnabled));
       } catch {
@@ -688,28 +877,106 @@ export default function PharmaTracePage() {
       const trimmed = parseBatchQrPayload(id);
       if (!trimmed) return;
       setVerifyLoading(true);
-      if (!preserveAlert) setLastScanAlert(null);
+      setVerifyError(null);
+      if (!preserveAlert) {
+        setLastScanAlert(null);
+        setLastVerifyTxHash(null);
+      }
       try {
         const bundle = await fetchBatchBundle(trimmed);
         setVerifyInputId(trimmed);
         setVerifiedBatch(bundle.batch);
         setVerifiedCustody(bundle.custody);
         setVerifiedScans(bundle.scans);
+        setVerifyError(null);
+        pushRecentScan(trimmed);
+        if (
+          bundle.batch.counterfeitFlagged ||
+          bundle.batch.stage === BatchStage.Recalled
+        ) {
+          triggerAlertHaptic();
+        }
       } catch (err) {
+        const message = extractErrorMessage(err);
+        const lower = message.toLowerCase();
+        const isNotFound =
+          lower.includes("not found") ||
+          lower.includes("does not exist") ||
+          lower.includes("no batch");
+        setVerifyInputId(trimmed);
         setVerifiedBatch(null);
         setVerifiedCustody([]);
         setVerifiedScans([]);
+        setVerifyError({ batchId: trimmed, message, isNotFound });
+        triggerAlertHaptic();
         setBanner({
           tone: "error",
-          title: "Verification failed",
-          detail: extractErrorMessage(err),
+          title: isNotFound ? "Unverified batch" : "Verification failed",
+          detail: message,
         });
       } finally {
         setVerifyLoading(false);
       }
     },
-    []
+    [pushRecentScan]
   );
+
+  // Hydrate session-local Recent Scans from localStorage
+  useEffect(() => {
+    let cancelled = false;
+    const hydrate = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      try {
+        const raw = window.localStorage.getItem(RECENT_SCANS_STORAGE_KEY);
+        if (!raw) return;
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = parsed
+            .filter(
+              (item): item is string =>
+                typeof item === "string" && item.trim().length > 0
+            )
+            .slice(0, MAX_RECENT_SCANS);
+          if (!cancelled && valid.length > 0) setRecentScans(valid);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Direct deep-link QR verification (/?batch=PT-2026-0001)
+  useEffect(() => {
+    if (deepLinkTriggeredRef.current || !configured) return;
+    let cancelled = false;
+    let batchParam = "";
+    try {
+      const params = new URLSearchParams(window.location.search);
+      batchParam = params.get("batch")?.trim() ?? "";
+    } catch {
+      return;
+    }
+    if (!batchParam) return;
+    hasDeepLinkRef.current = true;
+
+    const verifyFromLink = async () => {
+      await Promise.resolve();
+      if (cancelled || deepLinkTriggeredRef.current) return;
+      deepLinkTriggeredRef.current = true;
+      setActiveTab("verify");
+      setVerifyInputId(batchParam);
+      await loadBatchForVerify(batchParam);
+    };
+    void verifyFromLink();
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, loadBatchForVerify]);
 
   const handleSimulateScan = useCallback(async () => {
     const targetId = parseBatchQrPayload(verifyInputId) || "PT-2026-0001";
@@ -1059,6 +1326,8 @@ export default function PharmaTracePage() {
       if (res.ok && data.ok) {
         const alertTriggered = Boolean(data.counterfeitAlert);
         setLastScanAlert(alertTriggered);
+        setLastVerifyTxHash(data.txHash || null);
+        if (alertTriggered) triggerAlertHaptic();
         await loadBatchForVerify(id, true);
         setBanner(
           alertTriggered
@@ -1118,6 +1387,8 @@ export default function PharmaTracePage() {
       }
 
       setLastScanAlert(alertTriggered);
+      setLastVerifyTxHash(tx.hash || null);
+      if (alertTriggered) triggerAlertHaptic();
       await loadBatchForVerify(id, true);
       setBanner(
         alertTriggered
@@ -1146,18 +1417,35 @@ export default function PharmaTracePage() {
   };
 
   const qrPayload = useMemo(
-    () => (qrBatchId.trim() ? encodeBatchQrPayload(qrBatchId) : ""),
+    () => (qrBatchId.trim() ? buildBatchDeepLink(qrBatchId) : ""),
     [qrBatchId]
   );
 
   const handleDownloadQrPng = () => {
     const canvas = qrCanvasWrapperRef.current?.querySelector("canvas");
     if (!canvas || !qrBatchId.trim()) return;
-    const url = canvas.toDataURL("image/png");
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `pharmatrace-${qrBatchId.trim()}.png`;
-    link.click();
+    downloadQrLabelPng({
+      qrCanvas: canvas,
+      batchId: qrBatchId.trim(),
+      statusLabel: "Registered",
+      statusTone: "neutral",
+    });
+  };
+
+  const handleDownloadVerifiedQrLabel = () => {
+    const canvas = verifyQrWrapperRef.current?.querySelector("canvas");
+    if (!canvas || !verifiedBatch) return;
+    const { statusLabel, statusTone } = getVerifyLabelMeta(
+      verifiedBatch,
+      lastScanAlert
+    );
+    downloadQrLabelPng({
+      qrCanvas: canvas,
+      batchId: verifiedBatch.batchId,
+      statusLabel,
+      statusTone,
+      drugName: verifiedBatch.drugName,
+    });
   };
 
   const handleCopyBatchId = async () => {
@@ -1558,6 +1846,47 @@ export default function PharmaTracePage() {
                             </motion.button>
                           </div>
                         </div>
+
+                        {recentScans.length > 0 ? (
+                          <div className="space-y-2 border-t border-white/[0.08] pt-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                                <History className="h-3.5 w-3.5 text-sky-300" />
+                                Recent Scans
+                              </span>
+                              <button
+                                type="button"
+                                onClick={clearRecentScans}
+                                className="text-[11px] text-slate-500 transition hover:text-slate-300"
+                              >
+                                Clear
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {recentScans.map((id) => {
+                                const isActive =
+                                  verifiedBatch?.batchId === id;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => {
+                                      setVerifyInputId(id);
+                                      void loadBatchForVerify(id);
+                                    }}
+                                    className={`inline-flex min-h-[30px] items-center rounded-full border px-2.5 font-mono text-[11px] transition ${
+                                      isActive
+                                        ? "border-sky-400/45 bg-sky-500/15 text-sky-200"
+                                        : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.08]"
+                                    }`}
+                                  >
+                                    {id}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
                       </section>
                     </FloatingPane>
 
@@ -1569,25 +1898,69 @@ export default function PharmaTracePage() {
                     >
                       <section className="glass-2026 h-full space-y-5 rounded-3xl p-6">
                         {!verifiedBatch ? (
-                          <div className="flex min-h-[380px] flex-col items-center justify-center gap-3 text-center">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-indigo-300">
-                              <ShieldCheck className="h-7 w-7" />
+                          verifyError ? (
+                            <motion.div
+                              key={`unverified-${verifyError.batchId}`}
+                              initial={{ opacity: 0, x: 0 }}
+                              animate={{
+                                opacity: 1,
+                                x: [0, -6, 6, -4, 4, 0],
+                              }}
+                              transition={{
+                                opacity: { duration: 0.2 },
+                                x: { duration: 0.4, ease: "easeOut" },
+                              }}
+                              className="flex min-h-[340px] flex-col items-center justify-center gap-4 text-center"
+                            >
+                              <div className="alert-rose-pulse w-full max-w-md rounded-2xl border border-rose-400/70 bg-rose-500/12 p-5 text-left text-rose-100">
+                                <div className="flex items-start gap-3">
+                                  <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-400" />
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-bold text-rose-200 sm:text-base">
+                                      Unverified / Potential Counterfeit
+                                    </p>
+                                    <p className="mt-1 font-mono text-xs text-rose-200/90">
+                                      Batch: {verifyError.batchId}
+                                    </p>
+                                    <p className="mt-1.5 text-xs text-rose-200/80">
+                                      {verifyError.isNotFound
+                                        ? "This batch ID does not exist on the PharmaTrace Sepolia contract. Do not dispense until verified with the manufacturer."
+                                        : verifyError.message}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                              <a
+                                href={getExplorerContractUrl()}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 transition hover:text-sky-300"
+                              >
+                                View On-Chain Proof
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </motion.div>
+                          ) : (
+                            <div className="flex min-h-[380px] flex-col items-center justify-center gap-3 text-center">
+                              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-indigo-300">
+                                <ShieldCheck className="h-7 w-7" />
+                              </div>
+                              <div>
+                                <p className="text-base font-semibold text-white">
+                                  Ready to verify
+                                </p>
+                                <p className="mt-1 max-w-xs text-xs text-slate-400">
+                                  Run a simulated scan or tap{" "}
+                                  <strong className="text-slate-200">Verify</strong>{" "}
+                                  to check{" "}
+                                  <span className="font-mono text-sky-300">
+                                    PT-2026-0001
+                                  </span>{" "}
+                                  on Sepolia.
+                                </p>
+                              </div>
                             </div>
-                            <div>
-                              <p className="text-base font-semibold text-white">
-                                Ready to verify
-                              </p>
-                              <p className="mt-1 max-w-xs text-xs text-slate-400">
-                                Run a simulated scan or tap{" "}
-                                <strong className="text-slate-200">Verify</strong>{" "}
-                                to check{" "}
-                                <span className="font-mono text-sky-300">
-                                  PT-2026-0001
-                                </span>{" "}
-                                on Sepolia.
-                              </p>
-                            </div>
-                          </div>
+                          )
                         ) : (
                           <>
                             <AnimatePresence mode="wait">
@@ -1624,17 +1997,25 @@ export default function PharmaTracePage() {
                               ) : verifiedBatch.stage === BatchStage.Recalled ? (
                                 <motion.div
                                   key={`recalled-${verifiedBatch.batchId}`}
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  className="flex items-start gap-3 rounded-2xl border border-rose-400/60 bg-rose-500/12 p-4 text-rose-100"
+                                  initial={{ opacity: 0, x: 0 }}
+                                  animate={{
+                                    opacity: 1,
+                                    x: [0, -6, 6, -4, 4, 0],
+                                  }}
+                                  transition={{
+                                    opacity: { duration: 0.2 },
+                                    x: { duration: 0.42, ease: "easeOut" },
+                                  }}
+                                  className="alert-rose-pulse flex items-start gap-3 rounded-2xl border border-rose-400/70 bg-rose-500/12 p-4 text-rose-100"
                                 >
-                                  <Ban className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                                  <Ban className="mt-0.5 h-6 w-6 shrink-0 text-rose-400" />
                                   <div>
-                                    <p className="text-sm font-bold text-rose-200">
-                                      Recalled batch
+                                    <p className="text-sm font-bold text-rose-200 sm:text-base">
+                                      Do Not Dispense — Recalled on Sepolia
                                     </p>
                                     <p className="mt-0.5 text-xs text-rose-200/85">
-                                      Officially recalled by regulator. Do not use.
+                                      Officially recalled by the regulator on-chain.
+                                      Quarantine this unit immediately.
                                     </p>
                                   </div>
                                 </motion.div>
@@ -1660,8 +2041,8 @@ export default function PharmaTracePage() {
                               )}
                             </AnimatePresence>
 
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0">
                                 <p className="font-mono text-xs text-sky-300">
                                   {verifiedBatch.batchId}
                                 </p>
@@ -1672,8 +2053,51 @@ export default function PharmaTracePage() {
                                   {verifiedBatch.manufacturerName}
                                 </p>
                               </div>
-                              <StageBadge stage={verifiedBatch.stage} />
+                              <div className="flex flex-wrap items-center gap-2">
+                                <StageBadge stage={verifiedBatch.stage} />
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.97 }}
+                                  onClick={handleDownloadVerifiedQrLabel}
+                                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3 text-[11px] font-medium text-slate-200 transition hover:border-sky-400/35 hover:bg-white/10"
+                                >
+                                  <Download className="h-3.5 w-3.5 text-sky-300" />
+                                  Download QR Label
+                                </motion.button>
+                                {/* Hidden QR source canvas for printable sticker export */}
+                                <div ref={verifyQrWrapperRef} className="hidden" aria-hidden="true">
+                                  <QRCodeCanvas
+                                    value={buildBatchDeepLink(verifiedBatch.batchId)}
+                                    size={360}
+                                    level="M"
+                                    marginSize={2}
+                                  />
+                                </div>
+                              </div>
                             </div>
+
+                            {/* Expiry / Shelf-Life & Storage Condition Badges */}
+                            {(() => {
+                              const shelfLife = getShelfLifeMeta(verifiedBatch);
+                              return (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    title={shelfLife.title}
+                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${shelfLife.classes}`}
+                                  >
+                                    <Clock className="h-3 w-3" />
+                                    {shelfLife.label}
+                                  </span>
+                                  <span
+                                    title="Storage condition is not stored on-chain — displaying standard clinical guideline"
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/15 px-2.5 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-white/12"
+                                  >
+                                    <Thermometer className="h-3 w-3 text-sky-300" />
+                                    Standard Clinical Storage
+                                  </span>
+                                </div>
+                              );
+                            })()}
 
                             <StageStepper stage={verifiedBatch.stage} />
 
@@ -1761,6 +2185,25 @@ export default function PharmaTracePage() {
                                 </ul>
                               </div>
                             ) : null}
+
+                            <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
+                              <span className="text-[11px] text-slate-500">
+                                Verified on Ethereum Sepolia
+                              </span>
+                              <a
+                                href={
+                                  (lastVerifyTxHash
+                                    ? getExplorerTxUrl(lastVerifyTxHash)
+                                    : null) ?? getExplorerContractUrl()
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-sky-300/90 transition hover:text-sky-200"
+                              >
+                                View On-Chain Proof
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </div>
                           </>
                         )}
                       </section>
@@ -2124,7 +2567,7 @@ export default function PharmaTracePage() {
                                   className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full bg-white text-xs font-semibold text-slate-950 transition hover:bg-slate-100"
                                 >
                                   <Download className="h-3.5 w-3.5" />
-                                  Download PNG
+                                  Download QR Label
                                 </button>
                                 <button
                                   type="button"
