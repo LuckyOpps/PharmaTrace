@@ -3,28 +3,24 @@
 import { useRef } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Factory, ShieldCheck, Truck } from "lucide-react";
-import { OsTitleBar } from "@/components/animations/MotionPrimitives";
 
 const PILLARS = [
   {
-    step: "01",
-    title: "CRYPTOGRAPHIC.ISSUANCE",
-    body: "Verified batch metadata anchored immutably on Ethereum Sepolia.",
-    accent: "text-[#7DD3FC]",
+    title: "Immutable Issuance",
+    body: "Verified batch records are anchored on Ethereum Sepolia at creation.",
+    accent: "bg-indigo-500/15 text-indigo-300",
     icon: Factory,
   },
   {
-    step: "02",
-    title: "LOCKED.CUSTODY.HANDOVER",
-    body: "Forward-only supply-chain hops sealed once marked Dispensed.",
-    accent: "text-[#FBBF24]",
+    title: "Locked Custody Trail",
+    body: "Every supply-chain handover advances forward and locks once Dispensed.",
+    accent: "bg-sky-500/15 text-sky-300",
     icon: Truck,
   },
   {
-    step: "03",
-    title: "INSTANT.CLONE.DETECTION",
-    body: "Duplicate post-dispense scans permanently trigger counterfeit alerts.",
-    accent: "text-[#34D399]",
+    title: "Instant Clone Detection",
+    body: "Any duplicate scan after dispensing permanently flags a counterfeit alert.",
+    accent: "bg-emerald-500/15 text-emerald-300",
     icon: ShieldCheck,
   },
 ];
@@ -35,53 +31,47 @@ export function ScrollShowcase() {
     target: ref,
     offset: ["start end", "end start"],
   });
-  const yShift = useTransform(scrollYProgress, [0, 1], [12, -10]);
-  const lineScale = useTransform(scrollYProgress, [0.1, 0.7], [0, 1]);
+  const yShift = useTransform(scrollYProgress, [0, 1], [14, -10]);
 
   return (
     <section
       ref={ref}
-      aria-label="PharmaTrace verification architecture"
-      className="hud-panel mt-6 rounded-[2px]"
+      aria-label="How PharmaTrace works"
+      className="glass-2026 rounded-3xl p-6 sm:p-7"
     >
-      <OsTitleBar
-        title="<< PROTOCOL.ARCHITECTURE // SEPOLIA"
-        meta="SOL.0.8.20"
-        accent="ice"
-      />
-      <div className="p-4 sm:p-5">
-        <div className="mb-4 hidden h-[2px] w-full overflow-hidden bg-slate-800 md:block">
-          <motion.div
-            style={{ scaleX: lineScale, transformOrigin: "0% 50%" }}
-            className="h-full w-full bg-gradient-to-r from-[#7DD3FC] via-[#FBBF24] to-[#34D399]"
-          />
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-medium text-indigo-300">How it works</p>
+          <h3 className="mt-0.5 text-lg font-bold tracking-tight text-white">
+            End-to-end verification in three steps
+          </h3>
         </div>
-
-        <motion.div
-          style={{ y: yShift }}
-          className="grid grid-cols-1 gap-3 md:grid-cols-3"
-        >
-          {PILLARS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div key={item.step} className="hud-subpanel rounded-[2px] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <Icon className={`h-4 w-4 ${item.accent}`} />
-                  <span className="font-mono text-[10px] text-[#94A3B8]">
-                    NODE.{item.step}
-                  </span>
-                </div>
-                <h4 className="font-hud mt-2.5 text-sm font-bold uppercase tracking-wider text-[#F8FAFC]">
-                  {item.title}
-                </h4>
-                <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
-                  {item.body}
-                </p>
-              </div>
-            );
-          })}
-        </motion.div>
+        <p className="text-xs text-slate-400">Powered by Ethereum Sepolia</p>
       </div>
+
+      <motion.div
+        style={{ y: yShift }}
+        className="grid grid-cols-1 gap-4 md:grid-cols-3"
+      >
+        {PILLARS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.title} className="glass-2026-inset rounded-2xl p-5">
+              <span
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${item.accent}`}
+              >
+                <Icon className="h-5 w-5" />
+              </span>
+              <h4 className="mt-4 text-sm font-semibold text-white">
+                {item.title}
+              </h4>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                {item.body}
+              </p>
+            </div>
+          );
+        })}
+      </motion.div>
     </section>
   );
 }

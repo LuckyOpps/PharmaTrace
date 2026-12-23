@@ -8,19 +8,16 @@ interface QrLaserScanProps {
   batchId: string;
 }
 
-/**
- * 2Advanced v3 optical DataMatrix/QR targeting reticle with cyan laser sweep.
- */
 export function QrLaserScan({ scanning, batchId }: QrLaserScanProps) {
   return (
-    <div className="hud-subpanel hud-scanlines relative flex flex-col items-center justify-center overflow-hidden rounded-[2px] p-5">
-      <span className="pointer-events-none absolute left-2 top-2 h-4 w-4 border-l-2 border-t-2 border-[#7DD3FC]" />
-      <span className="pointer-events-none absolute right-2 top-2 h-4 w-4 border-r-2 border-t-2 border-[#7DD3FC]" />
-      <span className="pointer-events-none absolute bottom-2 left-2 h-4 w-4 border-b-2 border-l-2 border-[#7DD3FC]" />
-      <span className="pointer-events-none absolute bottom-2 right-2 h-4 w-4 border-b-2 border-r-2 border-[#7DD3FC]" />
+    <div className="glass-2026-inset relative flex flex-col items-center justify-center overflow-hidden rounded-2xl p-6">
+      <span className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 rounded-tl-lg border-l-2 border-t-2 border-sky-400/80" />
+      <span className="pointer-events-none absolute right-3.5 top-3.5 h-5 w-5 rounded-tr-lg border-r-2 border-t-2 border-sky-400/80" />
+      <span className="pointer-events-none absolute bottom-3.5 left-3.5 h-5 w-5 rounded-bl-lg border-b-2 border-l-2 border-indigo-400/80" />
+      <span className="pointer-events-none absolute bottom-3.5 right-3.5 h-5 w-5 rounded-br-lg border-b-2 border-r-2 border-indigo-400/80" />
 
-      <div className="relative flex h-28 w-28 items-center justify-center rounded-[2px] border border-slate-500/50 bg-[#0F172A]/80">
-        <QrCode className="h-16 w-16 text-slate-200/90" strokeWidth={1.5} />
+      <div className="relative flex h-28 w-28 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04]">
+        <QrCode className="h-16 w-16 text-slate-200/90" strokeWidth={1.4} />
 
         <AnimatePresence>
           {scanning ? (
@@ -33,23 +30,28 @@ export function QrLaserScan({ scanning, batchId }: QrLaserScanProps) {
               }}
               exit={{ opacity: 0 }}
               transition={{
-                duration: 1.25,
+                duration: 1.3,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
-              className="pointer-events-none absolute inset-x-1 h-[2.5px] bg-[#38BDF8] shadow-[0_0_14px_2px_rgba(56,189,248,0.8)]"
+              className="pointer-events-none absolute inset-x-1.5 h-[2.5px] rounded-full bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-400 shadow-[0_0_16px_3px_rgba(56,189,248,0.65)]"
             />
           ) : null}
         </AnimatePresence>
       </div>
 
-      <p className="relative mt-3 font-mono text-[10px] font-medium uppercase tracking-widest text-[#94A3B8]">
+      <p className="relative mt-3.5 text-xs text-slate-400">
         {scanning ? (
-          <span className="text-[#7DD3FC]">
-            SCANNING // {batchId || "GS1.MATRIX"}
+          <span className="font-medium text-sky-300">
+            Scanning <span className="font-mono">{batchId || "PT-2026-0001"}</span>...
           </span>
         ) : (
-          <span>RETICLE // {batchId || "PT-2026-0001"}</span>
+          <span>
+            Ready to scan{" "}
+            <span className="font-mono text-slate-200">
+              {batchId || "PT-2026-0001"}
+            </span>
+          </span>
         )}
       </p>
     </div>

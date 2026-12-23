@@ -11,8 +11,8 @@ export const SPRING_NAV = {
 
 export const SPRING_CARD = {
   type: "spring" as const,
-  stiffness: 320,
-  damping: 28,
+  stiffness: 340,
+  damping: 30,
 };
 
 export const SPRING_ACCORDION = {
@@ -21,30 +21,33 @@ export const SPRING_ACCORDION = {
   damping: 32,
 };
 
-const HUD_EASE = [0.22, 1, 0.36, 1] as const;
+const EASE_2026 = [0.22, 1, 0.36, 1] as const;
 
 export const BLUR_VIEW_VARIANTS = {
   initial: {
     opacity: 0,
-    y: 12,
-    filter: "blur(5px)",
+    y: 16,
+    scale: 0.985,
+    filter: "blur(6px)",
   },
   animate: {
     opacity: 1,
     y: 0,
+    scale: 1,
     filter: "blur(0px)",
     transition: {
-      duration: 0.32,
-      ease: HUD_EASE,
+      duration: 0.34,
+      ease: EASE_2026,
     },
   },
   exit: {
     opacity: 0,
-    y: -10,
-    filter: "blur(5px)",
+    y: -12,
+    scale: 0.985,
+    filter: "blur(6px)",
     transition: {
-      duration: 0.2,
-      ease: HUD_EASE,
+      duration: 0.22,
+      ease: EASE_2026,
     },
   },
 };
@@ -70,50 +73,13 @@ export function ViewTransition({
 }
 
 /**
- * Brushed gunmetal-slate 2Advanced v3 section chrome bar.
- */
-export function OsTitleBar({
-  title,
-  meta,
-  accent = "ice",
-}: {
-  title: string;
-  meta?: string;
-  accent?: "ice" | "emerald" | "amber" | "crimson";
-}) {
-  const pipColor: Record<typeof accent, string> = {
-    ice: "bg-[#7DD3FC]",
-    emerald: "bg-[#34D399]",
-    amber: "bg-[#FBBF24]",
-    crimson: "bg-[#F87171]",
-  };
-
-  return (
-    <div className="hud-chrome-bar flex items-center justify-between gap-2 px-3 py-1.5">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className={`h-2 w-2 shrink-0 ${pipColor[accent]}`} aria-hidden="true" />
-        <span className="font-hud truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-[#F8FAFC]">
-          {title}
-        </span>
-      </div>
-      {meta ? (
-        <span className="shrink-0 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-200/80">
-          {meta}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * Zero-gravity floating pane wrapper.
- * Slow vertical drift (y: [0, -amplitude, 0]) settling smoothly to y: 0 on hover.
+ * Subtle zero-gravity floating wrapper that settles cleanly on hover.
  */
 export function FloatingPane({
   children,
   delay = 0,
-  amplitude = 5,
-  duration = 7,
+  amplitude = 4,
+  duration = 7.2,
   className = "",
 }: {
   children: ReactNode;
@@ -128,7 +94,7 @@ export function FloatingPane({
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(delay * 0.08, 0.3), duration: 0.35, ease: HUD_EASE }}
+      transition={{ delay: Math.min(delay * 0.08, 0.28), duration: 0.36, ease: EASE_2026 }}
       onHoverStart={() => setHovered(true)}
       onHoverEnd={() => setHovered(false)}
       className={className}
@@ -155,7 +121,7 @@ export function FloatingPane({
 
 export function AnimatedCounter({
   value,
-  durationMs = 500,
+  durationMs = 520,
   className = "",
 }: {
   value: number;
