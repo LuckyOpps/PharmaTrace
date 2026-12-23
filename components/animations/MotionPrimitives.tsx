@@ -73,6 +73,47 @@ export function ViewTransition({
 }
 
 /**
+ * Glossy brushed-silver Y2K OS window title bar with chrome dots.
+ */
+export function OsTitleBar({
+  title,
+  meta,
+  accent = "blue",
+}: {
+  title: string;
+  meta?: string;
+  accent?: "blue" | "aqua" | "emerald" | "amber" | "crimson";
+}) {
+  const dotColors: Record<typeof accent, string> = {
+    blue: "bg-gradient-to-b from-[#93c5fd] to-[#2563eb]",
+    aqua: "bg-gradient-to-b from-[#67e8f9] to-[#0891b2]",
+    emerald: "bg-gradient-to-b from-[#6ee7b7] to-[#059669]",
+    amber: "bg-gradient-to-b from-[#fde68a] to-[#d97706]",
+    crimson: "bg-gradient-to-b from-[#fda4af] to-[#e11d48]",
+  };
+
+  return (
+    <div className="y2k-titlebar flex items-center justify-between gap-2 px-4 py-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+          <span className={`chrome-dot ${dotColors[accent]}`} />
+          <span className="chrome-dot bg-gradient-to-b from-white to-slate-300" />
+          <span className="chrome-dot bg-gradient-to-b from-slate-200 to-slate-400" />
+        </div>
+        <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#334155]">
+          {title}
+        </span>
+      </div>
+      {meta ? (
+        <span className="shrink-0 font-mono text-[10px] font-medium text-[#64748B]">
+          {meta}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Zero-gravity floating window wrapper.
  * Gently drifts vertically with a micro-tilt on staggered durations (5.5s–8s),
  * and smoothly settles back to y: 0, rotate: 0 on hover so forms stay rock-solid.

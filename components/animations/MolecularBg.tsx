@@ -8,13 +8,13 @@ interface Particle {
   vx: number;
   vy: number;
   radius: number;
-  tone: "blue" | "teal" | "slate";
-  alpha: number;
+  tone: "ice" | "aqua" | "silver";
+  diamond: boolean;
 }
 
 /**
- * Soft porcelain (#F4F6FA) canvas with subtle ambient indigo/sky radial meshes
- * and delicate drifting slate-blue/teal constellation nodes (z-0).
+ * Y2K pearlescent ice-blue / silver geometric constellation canvas (z-0).
+ * Runs continuously behind the frosted-acrylic OS windows.
  */
 export function MolecularBg() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -43,23 +43,19 @@ export function MolecularBg() {
     resize();
 
     const isSmall = width < 640;
-    const count = isSmall ? 30 : 56;
-    const linkDist = isSmall ? 115 : 158;
-    const mouseDist = 185;
+    const count = isSmall ? 30 : 58;
+    const linkDist = isSmall ? 120 : 165;
+    const mouseDist = 195;
 
-    const particles: Particle[] = Array.from({ length: count }, (_, idx) => {
-      const tone: Particle["tone"] =
-        idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "blue" : "slate";
-      return {
-        x: Math.random() * width,
-        y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.28,
-        vy: (Math.random() - 0.5) * 0.28,
-        radius: tone === "slate" ? Math.random() * 1.1 + 1.3 : Math.random() * 1.3 + 1.6,
-        tone,
-        alpha: tone === "slate" ? 0.34 : 0.42,
-      };
-    });
+    const particles: Particle[] = Array.from({ length: count }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      radius: Math.random() * 1.4 + 1.8,
+      tone: idx % 3 === 0 ? "aqua" : idx % 3 === 1 ? "ice" : "silver",
+      diamond: idx % 4 === 0,
+    }));
 
     const pointer = { x: -9999, y: -9999, active: false };
 
@@ -91,9 +87,9 @@ export function MolecularBg() {
           pointer.y,
           210
         );
-        glow.addColorStop(0, "rgba(37, 99, 235, 0.08)");
-        glow.addColorStop(0.5, "rgba(13, 148, 136, 0.04)");
-        glow.addColorStop(1, "rgba(37, 99, 235, 0)");
+        glow.addColorStop(0, "rgba(255, 255, 255, 0.55)");
+        glow.addColorStop(0.45, "rgba(6, 182, 212, 0.08)");
+        glow.addColorStop(1, "rgba(59, 130, 246, 0)");
         ctx.fillStyle = glow;
         ctx.fillRect(pointer.x - 210, pointer.y - 210, 420, 420);
       }
@@ -111,7 +107,7 @@ export function MolecularBg() {
           const dy = pointer.y - p.y;
           const dist = Math.hypot(dx, dy);
           if (dist > 0 && dist < mouseDist) {
-            const pull = (1 - dist / mouseDist) * 0.014;
+            const pull = (1 - dist / mouseDist) * 0.015;
             p.x += dx * pull;
             p.y += dy * pull;
           }
@@ -124,11 +120,11 @@ export function MolecularBg() {
           const dist = Math.hypot(dx, dy);
           if (dist < linkDist) {
             const strength = 1 - dist / linkDist;
-            const alpha = strength * 0.18;
+            const alpha = strength * 0.28;
             ctx.strokeStyle =
-              p.tone === "teal" || q.tone === "teal"
-                ? `rgba(13, 148, 136, ${alpha.toFixed(3)})`
-                : `rgba(59, 130, 246, ${(alpha * 0.92).toFixed(3)})`;
+              p.tone === "aqua" || q.tone === "aqua"
+                ? `rgba(14, 165, 233, ${alpha.toFixed(3)})`
+                : `rgba(100, 116, 139, ${(alpha * 0.85).toFixed(3)})`;
             ctx.lineWidth = 0.9;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
@@ -142,7 +138,7 @@ export function MolecularBg() {
           const mdy = p.y - pointer.y;
           const mdist = Math.hypot(mdx, mdy);
           if (mdist < mouseDist) {
-            const alpha = (1 - mdist / mouseDist) * 0.24;
+            const alpha = (1 - mdist / mouseDist) * 0.36;
             ctx.strokeStyle = `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -152,25 +148,37 @@ export function MolecularBg() {
           }
         }
 
-        if (p.tone !== "slate") {
-          ctx.fillStyle =
-            p.tone === "teal"
-              ? "rgba(13, 148, 136, 0.12)"
-              : "rgba(37, 99, 235, 0.1)";
+        // Pearlescent halo
+        ctx.fillStyle =
+          p.tone === "aqua"
+            ? "rgba(255, 255, 255, 0.55)"
+            : "rgba(224, 242, 254, 0.45)";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Geometric diamond or circle node
+        ctx.fillStyle =
+          p.tone === "aqua"
+            ? "rgba(6, 182, 212, 0.62)"
+            : p.tone === "ice"
+              ? "rgba(59, 130, 246, 0.52)"
+              : "rgba(148, 163, 184, 0.58)";
+
+        if (p.diamond) {
+          const r = p.radius * 1.15;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * 2.3, 0, Math.PI * 2);
+          ctx.moveTo(p.x, p.y - r);
+          ctx.lineTo(p.x + r, p.y);
+          ctx.lineTo(p.x, p.y + r);
+          ctx.lineTo(p.x - r, p.y);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
           ctx.fill();
         }
-
-        ctx.fillStyle =
-          p.tone === "teal"
-            ? `rgba(13, 148, 136, ${p.alpha})`
-            : p.tone === "blue"
-              ? `rgba(37, 99, 235, ${p.alpha})`
-              : `rgba(100, 116, 139, ${p.alpha})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       rafId = window.requestAnimationFrame(renderFrame);
@@ -189,10 +197,10 @@ export function MolecularBg() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#F4F6FA]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[linear-gradient(145deg,#E8F0FA_0%,#D2E1F4_52%,#EAF3F6_100%)]"
     >
-      {/* Subtle ambient indigo/sky radial meshes */}
-      <div className="absolute inset-0 bg-[radial-gradient(58%_48%_at_12%_10%,rgba(59,130,246,0.09),transparent_70%),radial-gradient(50%_44%_at_88%_16%,rgba(14,165,233,0.08),transparent_70%),radial-gradient(55%_42%_at_50%_95%,rgba(13,148,136,0.07),transparent_72%)]" />
+      {/* Soft radial pearl glows */}
+      <div className="absolute inset-0 bg-[radial-gradient(55%_42%_at_16%_14%,rgba(255,255,255,0.75),transparent_70%),radial-gradient(48%_40%_at_86%_18%,rgba(186,230,253,0.55),transparent_70%),radial-gradient(52%_44%_at_52%_92%,rgba(255,255,255,0.68),transparent_72%)]" />
       <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
   );

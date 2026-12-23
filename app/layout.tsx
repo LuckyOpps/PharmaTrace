@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta",
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PharmaTrace — Clinical Supply Chain Verification",
+  title: "PharmaTrace — Retro-Futuristic Supply Verification OS",
   description:
     "Blockchain-backed pharmaceutical batch tracking, custody transfer, QR verification, and counterfeit detection on Ethereum Sepolia.",
   manifest: "/manifest.json",
@@ -39,16 +39,16 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#F4F6FA",
+  themeColor: "#D2E1F4",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F4F6FA] text-[#0F172A] overflow-x-hidden selection:bg-[#2563EB]/15 selection:text-[#0F172A]">
+      <body className="min-h-full flex flex-col bg-[#E8F0FA] text-[#0F172A] overflow-x-hidden selection:bg-[#0284C7]/20 selection:text-[#0F172A]">
         {children}
       </body>
     </html>

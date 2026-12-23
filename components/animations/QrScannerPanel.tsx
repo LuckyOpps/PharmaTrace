@@ -119,14 +119,14 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
   return (
     <div className="space-y-2.5">
       {scannerActive ? (
-        <div className="relative overflow-hidden rounded-xl border border-[#2563EB]/35 bg-[#0F172A]">
-          <div className="pointer-events-none absolute inset-x-4 top-4 z-10 h-[2px] rounded-full bg-[#38BDF8] shadow-[0_0_12px_2px_rgba(56,189,248,0.6)] scan-laser" />
+        <div className="relative overflow-hidden rounded-xl border border-cyan-500/45 bg-[#0F172A]">
+          <div className="pointer-events-none absolute inset-x-4 top-4 z-10 h-[2px] rounded-full bg-[#06B6D4] shadow-[0_0_12px_2px_rgba(6,182,212,0.7)] scan-laser" />
           <div id={SCANNER_REGION_ID} className="min-h-[240px] w-full" />
         </div>
       ) : null}
 
       {scannerError ? (
-        <p className="rounded-lg border border-red-200 bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#DC2626]">
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
           {scannerError}
         </p>
       ) : null}
@@ -137,19 +137,19 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={() => void stopScanner()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-red-700"
+            className="y2k-btn-crimson inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold"
           >
-            <CameraOff className="h-4 w-4" />
-            Stop Camera
+            <CameraOff className="relative z-10 h-4 w-4" />
+            <span className="relative z-10">Stop Camera</span>
           </motion.button>
         ) : (
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={() => void startCameraScanner()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-slate-300 hover:bg-slate-50"
+            className="y2k-btn-silver inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
           >
-            <Camera className="h-4 w-4 text-[#2563EB]" />
+            <Camera className="h-4 w-4 text-[#0284C7]" />
             Camera Scan
           </motion.button>
         )}
@@ -158,7 +158,7 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
           type="button"
           whileTap={{ scale: 0.97 }}
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-slate-300 hover:bg-slate-50"
+          className="y2k-btn-silver inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
         >
           <Upload className="h-4 w-4 text-[#2563EB]" />
           Upload QR
