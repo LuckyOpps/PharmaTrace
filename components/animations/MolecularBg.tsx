@@ -2,18 +2,54 @@
 
 import { useEffect, useRef } from "react";
 
+type NodeTone = "cyan" | "sky" | "indigo" | "slate";
+
 interface Particle {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  baseVx: number;
+  baseVy: number;
   radius: number;
-  tone: "indigo" | "sky" | "slate";
+  tone: NodeTone;
+  phase: number;
+  pulseSpeed: number;
+}
+
+const NODE_COLORS: Record<NodeTone, [number, number, number]> = {
+  cyan: [103, 232, 249],
+  sky: [56, 189, 248],
+  indigo: [129, 140, 248],
+  slate: [148, 163, 184],
+};
+
+function createParticle(width: number, height: number, idx: number): Particle {
+  const angle = Math.random() * Math.PI * 2;
+  const speed = 0.22 + Math.random() * 0.28;
+  const baseVx = Math.cos(angle) * speed;
+  const baseVy = Math.sin(angle) * speed;
+  const tones: NodeTone[] = ["cyan", "sky", "indigo", "slate"];
+  const tone = tones[idx % tones.length];
+
+  return {
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: baseVx,
+    vy: baseVy,
+    baseVx,
+    baseVy,
+    radius: tone === "slate" ? 1.3 + Math.random() * 0.9 : 1.7 + Math.random() * 1.4,
+    tone,
+    phase: Math.random() * Math.PI * 2,
+    pulseSpeed: 0.012 + Math.random() * 0.016,
+  };
 }
 
 /**
- * Deep atmospheric slate-indigo (#0B1020) backdrop with soft aurora mesh glows
- * and low, refined constellation nodes running quietly behind the UI.
+ * Global, DPR-aware interactive molecular constellation canvas.
+ * Renders at fixed inset-0 z-0 behind transparent page shells and frosted glass panels.
+ * Runs continuously at 60fps with soft pointer attraction/repulsion and luminous bonds.
  */
 export function MolecularBg() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -27,6 +63,36 @@ export function MolecularBg() {
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let particles: Particle[] = [];
+
+    const getMetrics = (w: number) => {
+      const isSmall = w < 640;
+      return {
+        count: isSmall ? 34 : 68,
+        linkDist: isSmall ? 125 : 170,
+        mouseDist: isSmall ? 165 : 220,
+        repelDist: isSmall ? 95 : 135,
+      };
+    };
+
+    let metrics = getMetrics(width);
+
+    const syncParticleCount = () => {
+      const target = metrics.count;
+      if (particles.length < target) {
+        const start = particles.length;
+        for (let i = start; i < target; i++) {
+          particles.push(createParticle(width, height, i));
+        }
+      } else if (particles.length > target) {
+        particles = particles.slice(0, target);
+      }
+      // Keep existing nodes inside new bounds
+      for (const p of particles) {
+        if (p.x > width) p.x = Math.random() * width;
+        if (p.y > height) p.y = Math.random() * height;
+      }
+    };
 
     const resize = () => {
       width = window.innerWidth;
@@ -37,29 +103,27 @@ export function MolecularBg() {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      metrics = getMetrics(width);
+      syncParticleCount();
     };
 
     resize();
 
-    const isSmall = width < 640;
-    const count = isSmall ? 26 : 48;
-    const linkDist = isSmall ? 115 : 155;
-    const mouseDist = 175;
-
-    const particles: Particle[] = Array.from({ length: count }, (_, idx) => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 0.24,
-      vy: (Math.random() - 0.5) * 0.24,
-      radius: Math.random() * 1.1 + 1.2,
-      tone: idx % 3 === 0 ? "sky" : idx % 3 === 1 ? "indigo" : "slate",
-    }));
-
-    const pointer = { x: -9999, y: -9999, active: false };
+    const pointer = {
+      x: -9999,
+      y: -9999,
+      smoothX: -9999,
+      smoothY: -9999,
+      active: false,
+    };
 
     const onPointerMove = (e: PointerEvent) => {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
+      if (!pointer.active) {
+        pointer.smoothX = e.clientX;
+        pointer.smoothY = e.clientY;
+      }
       pointer.active = true;
     };
 
@@ -70,102 +134,194 @@ export function MolecularBg() {
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("blur", onPointerLeave);
 
     let rafId = 0;
+    let tick = 0;
 
     const renderFrame = () => {
+      tick += 1;
       ctx.clearRect(0, 0, width, height);
 
       if (pointer.active) {
+        pointer.smoothX += (pointer.x - pointer.smoothX) * 0.14;
+        pointer.smoothY += (pointer.y - pointer.smoothY) * 0.14;
+
+        const glowRadius = 250;
         const glow = ctx.createRadialGradient(
-          pointer.x,
-          pointer.y,
+          pointer.smoothX,
+          pointer.smoothY,
           0,
-          pointer.x,
-          pointer.y,
-          200
+          pointer.smoothX,
+          pointer.smoothY,
+          glowRadius
         );
-        glow.addColorStop(0, "rgba(99, 102, 241, 0.08)");
-        glow.addColorStop(0.5, "rgba(56, 189, 248, 0.03)");
+        glow.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+        glow.addColorStop(0.42, "rgba(99, 102, 241, 0.08)");
         glow.addColorStop(1, "rgba(11, 16, 32, 0)");
         ctx.fillStyle = glow;
-        ctx.fillRect(pointer.x - 200, pointer.y - 200, 400, 400);
+        ctx.fillRect(
+          pointer.smoothX - glowRadius,
+          pointer.smoothY - glowRadius,
+          glowRadius * 2,
+          glowRadius * 2
+        );
       }
 
+      const { linkDist, mouseDist, repelDist } = metrics;
+
+      // Update positions and soft pointer physics
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
+
+        if (pointer.active) {
+          const dx = p.x - pointer.smoothX;
+          const dy = p.y - pointer.smoothY;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist > 0.01 && dist < repelDist) {
+            const force = (1 - dist / repelDist) * 0.085;
+            p.vx += (dx / dist) * force;
+            p.vy += (dy / dist) * force;
+          }
+        }
+
+        // Gently relax velocity back toward natural ambient drift
+        p.vx += (p.baseVx - p.vx) * 0.02;
+        p.vy += (p.baseVy - p.vy) * 0.02;
+
+        // Clamp max velocity so nodes stay graceful
+        const speed = Math.hypot(p.vx, p.vy);
+        if (speed > 1.8) {
+          p.vx = (p.vx / speed) * 1.8;
+          p.vy = (p.vy / speed) * 1.8;
+        }
+
         p.x += p.vx;
         p.y += p.vy;
 
-        if (p.x < 0 || p.x > width) p.vx *= -1;
-        if (p.y < 0 || p.y > height) p.vy *= -1;
+        // Smooth edge bounce
+        if (p.x < 0) {
+          p.x = 0;
+          p.vx = Math.abs(p.vx);
+          p.baseVx = Math.abs(p.baseVx);
+        } else if (p.x > width) {
+          p.x = width;
+          p.vx = -Math.abs(p.vx);
+          p.baseVx = -Math.abs(p.baseVx);
+        }
 
+        if (p.y < 0) {
+          p.y = 0;
+          p.vy = Math.abs(p.vy);
+          p.baseVy = Math.abs(p.baseVy);
+        } else if (p.y > height) {
+          p.y = height;
+          p.vy = -Math.abs(p.vy);
+          p.baseVy = -Math.abs(p.baseVy);
+        }
+      }
+
+      // Draw molecular bonds between nearby nodes
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
         for (let j = i + 1; j < particles.length; j++) {
           const q = particles[j];
           const dx = p.x - q.x;
           const dy = p.y - q.y;
           const dist = Math.hypot(dx, dy);
-          if (dist < linkDist) {
-            const alpha = (1 - dist / linkDist) * 0.14;
-            ctx.strokeStyle =
-              p.tone === "sky" || q.tone === "sky"
-                ? `rgba(125, 211, 252, ${alpha.toFixed(3)})`
-                : `rgba(129, 140, 248, ${(alpha * 0.85).toFixed(3)})`;
-            ctx.lineWidth = 0.8;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.stroke();
-          }
-        }
+          if (dist >= linkDist) continue;
 
+          const baseFade = 1 - dist / linkDist;
+          let boost = 0;
+          if (pointer.active) {
+            const mx = (p.x + q.x) * 0.5 - pointer.smoothX;
+            const my = (p.y + q.y) * 0.5 - pointer.smoothY;
+            const mdist = Math.hypot(mx, my);
+            if (mdist < mouseDist) {
+              boost = (1 - mdist / mouseDist) * 0.22;
+            }
+          }
+
+          const alpha = Math.min(0.55, baseFade * 0.32 + boost);
+          const isCyan =
+            p.tone === "cyan" ||
+            q.tone === "cyan" ||
+            p.tone === "sky" ||
+            q.tone === "sky";
+
+          ctx.strokeStyle = isCyan
+            ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
+            : `rgba(129, 140, 248, ${(alpha * 0.92).toFixed(3)})`;
+          ctx.lineWidth = boost > 0.04 ? 1.15 : 0.85;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.stroke();
+        }
+      }
+
+      // Draw pointer tether bonds and luminous nodes
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const [r, g, b] = NODE_COLORS[p.tone];
+        const pulse = 0.85 + Math.sin(tick * p.pulseSpeed + p.phase) * 0.15;
+
+        let pointerBoost = 0;
         if (pointer.active) {
-          const mdx = p.x - pointer.x;
-          const mdy = p.y - pointer.y;
+          const mdx = p.x - pointer.smoothX;
+          const mdy = p.y - pointer.smoothY;
           const mdist = Math.hypot(mdx, mdy);
           if (mdist < mouseDist) {
-            const alpha = (1 - mdist / mouseDist) * 0.22;
-            ctx.strokeStyle = `rgba(129, 140, 248, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 0.9;
+            const mfade = 1 - mdist / mouseDist;
+            pointerBoost = mfade;
+
+            ctx.strokeStyle = `rgba(103, 232, 249, ${(mfade * 0.48).toFixed(3)})`;
+            ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
-            ctx.lineTo(pointer.x, pointer.y);
+            ctx.lineTo(pointer.smoothX, pointer.smoothY);
             ctx.stroke();
           }
         }
 
-        ctx.fillStyle =
-          p.tone === "sky"
-            ? "rgba(125, 211, 252, 0.34)"
-            : p.tone === "indigo"
-              ? "rgba(129, 140, 248, 0.32)"
-              : "rgba(148, 163, 184, 0.22)";
+        const glowAlpha = Math.min(0.32, (0.14 + pointerBoost * 0.2) * pulse);
+        const haloRadius = p.radius * (3.1 + pointerBoost * 1.4);
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${glowAlpha.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, haloRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        const coreAlpha = Math.min(
+          0.95,
+          ((p.tone === "slate" ? 0.5 : 0.72) + pointerBoost * 0.28) * pulse
+        );
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${coreAlpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * (1 + pointerBoost * 0.35), 0, Math.PI * 2);
         ctx.fill();
       }
 
       rafId = window.requestAnimationFrame(renderFrame);
     };
 
-    renderFrame();
+    rafId = window.requestAnimationFrame(renderFrame);
 
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("blur", onPointerLeave);
     };
   }, []);
 
   return (
-    <div
+    <canvas
+      ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0B1020]"
-    >
-      {/* Soft radial aurora / mesh glows */}
-      <div className="absolute inset-0 bg-[radial-gradient(60%_48%_at_15%_8%,rgba(99,102,241,0.18),transparent_70%),radial-gradient(50%_42%_at_85%_14%,rgba(14,165,233,0.14),transparent_70%),radial-gradient(55%_44%_at_50%_96%,rgba(16,185,129,0.1),transparent_72%)]" />
-      <canvas ref={canvasRef} className="block h-full w-full opacity-90" />
-    </div>
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+    />
   );
 }

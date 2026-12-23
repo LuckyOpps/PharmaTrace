@@ -67,7 +67,6 @@ import {
   type WalletSnapshot,
 } from "@/lib/contract";
 import { PasscodeModal, type AppRole } from "@/app/components/PasscodeModal";
-import { MolecularBg } from "@/components/animations/MolecularBg";
 import {
   AnimatedCounter,
   FloatingPane,
@@ -1215,9 +1214,6 @@ export default function PharmaTracePage() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen overflow-x-hidden pb-24 text-slate-100 sm:pb-16">
-        {/* Atmospheric slate-indigo aurora backdrop + subtle constellation canvas */}
-        <MolecularBg />
-
         <div className="relative z-10 mx-auto max-w-6xl px-4 pt-4 sm:px-6 sm:pt-5">
           {/* Clean Floating Frosted Navbar (NO raw hex wallet or contract pills) */}
           <header className="glass-2026 sticky top-3 z-30 flex items-center justify-between gap-2 rounded-full px-4 py-2 sm:gap-4 sm:px-5">

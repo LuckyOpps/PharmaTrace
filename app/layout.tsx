@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { MolecularBg } from "@/components/animations/MolecularBg";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -48,8 +49,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0B1020] text-slate-100 overflow-x-hidden selection:bg-indigo-500/30 selection:text-white">
-        {children}
+      <body className="relative min-h-full flex flex-col text-slate-100 overflow-x-hidden selection:bg-indigo-500/30 selection:text-white">
+        <MolecularBg />
+        <div className="relative z-10 flex min-h-full flex-1 flex-col">
+          {children}
+        </div>
       </body>
     </html>
   );
