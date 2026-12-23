@@ -1,185 +1,144 @@
 @import "tailwindcss";
 
 :root {
-  --ink-primary: #0f172a;
-  --ink-body: #334155;
-  --ink-micro: #64748b;
-  --y2k-cobalt: #2563eb;
-  --y2k-aqua: #06b6d4;
+  --hud-bg-deep: #1b2636;
+  --hud-bg-mid: #2c3e52;
+  --hud-bg-top: #1e293b;
+  --hud-ink: #e2e8f0;
+  --hud-muted: #94a3b8;
+  --hud-emerald: #34d399;
+  --hud-amber: #fbbf24;
+  --hud-crimson: #f87171;
 }
 
 @theme inline {
-  --color-background: #e8f0fa;
-  --color-foreground: #0f172a;
-  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--hud-bg-top);
+  --color-foreground: var(--hud-ink);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-hud: var(--font-hud), "Barlow Condensed", ui-sans-serif, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 html,
 body {
-  background: linear-gradient(145deg, #e8f0fa 0%, #d2e1f4 52%, #eaf3f6 100%);
+  background: linear-gradient(155deg, #1e293b 0%, #2c3e52 48%, #1b2636 100%);
   background-attachment: fixed;
-  color: #0f172a;
+  color: #e2e8f0;
   overflow-x: hidden;
 }
 
-/* Frosted acrylic Y2K floating OS windows with specular top sheen */
-.y2k-window {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(248, 251, 255, 0.68) 100%
+.font-hud {
+  font-family: var(--font-hud), "Barlow Condensed", ui-sans-serif, sans-serif;
+}
+
+/* 16px micro-dot technical pixel matrix overlay */
+.hud-dot-grid {
+  background-image: radial-gradient(
+    rgba(203, 213, 225, 0.14) 1px,
+    transparent 1px
   );
-  border: 1px solid rgba(148, 163, 184, 0.62);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(203, 213, 225, 0.45),
-    0 22px 48px -18px rgba(15, 23, 42, 0.18),
-    0 4px 12px -4px rgba(37, 99, 235, 0.08);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  background-size: 16px 16px;
 }
 
-.y2k-window:hover {
-  border-color: rgba(100, 116, 139, 0.65);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(203, 213, 225, 0.55),
-    0 26px 56px -18px rgba(15, 23, 42, 0.22),
-    0 6px 16px -4px rgba(6, 182, 212, 0.12);
-}
-
-/* Brushed-silver glossy window title bar */
-.y2k-titlebar {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(226, 236, 248, 0.72) 52%,
-    rgba(210, 225, 242, 0.66) 100%
-  );
-  border-bottom: 1px solid rgba(148, 163, 184, 0.45);
-}
-
-/* Brushed-silver top dock bar */
-.y2k-dock {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(232, 240, 250, 0.78) 100%
-  );
-  border: 1px solid rgba(148, 163, 184, 0.65);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 18px 40px -16px rgba(15, 23, 42, 0.2);
-}
-
-/* Glossy cobalt-to-aqua CTA with inner top sheen */
-.y2k-btn-primary {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 50%, #0891b2 100%);
-  color: #ffffff;
-  border: 1px solid rgba(29, 78, 216, 0.65);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 8px 20px -8px rgba(37, 99, 235, 0.55);
-  transition: filter 160ms ease, box-shadow 160ms ease;
-}
-
-.y2k-btn-primary::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 52% 0;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  pointer-events: none;
-}
-
-.y2k-btn-primary:hover {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    0 10px 24px -8px rgba(6, 182, 212, 0.55);
-}
-
-/* Brushed-silver secondary button */
-.y2k-btn-silver {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(226, 232, 240, 0.72) 100%
-  );
-  color: #0f172a;
-  border: 1px solid rgba(148, 163, 184, 0.72);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 2px 6px -2px rgba(15, 23, 42, 0.12);
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.y2k-btn-silver:hover {
-  border-color: rgba(37, 99, 235, 0.5);
-  background: linear-gradient(
-    180deg,
-    #ffffff 0%,
-    rgba(219, 234, 254, 0.65) 100%
+/* Subtle horizontal CRT scanline tint inside hero viewport */
+.hud-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 4px
   );
 }
 
-.y2k-btn-crimson {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 60%, #be123c 100%);
-  color: #ffffff;
-  border: 1px solid rgba(190, 18, 60, 0.7);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 8px 20px -8px rgba(225, 29, 72, 0.45);
-  transition: filter 160ms ease;
+/* Brushed gunmetal-slate chrome header/bar */
+.hud-chrome-bar {
+  background: linear-gradient(180deg, #5a6c82 0%, #46576b 52%, #364456 100%);
+  border-top: 1px solid rgba(203, 213, 225, 0.42);
+  border-bottom: 1px solid rgba(2, 6, 23, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.y2k-btn-crimson::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 52% 0;
+/* Sharp rectangular 2Advanced technical panel */
+.hud-panel {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.32) 0%,
-    rgba(255, 255, 255, 0.04) 100%
+    rgba(36, 49, 66, 0.9) 0%,
+    rgba(25, 35, 49, 0.92) 100%
   );
-  pointer-events: none;
+  border: 1px solid rgba(2, 6, 23, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(203, 213, 225, 0.18),
+    inset 1px 0 0 rgba(148, 163, 184, 0.08),
+    0 16px 36px -18px rgba(2, 6, 23, 0.85);
 }
 
-.y2k-btn-crimson:hover {
+.hud-subpanel {
+  background-color: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(100, 116, 139, 0.36);
+  box-shadow: inset 0 1px 3px rgba(2, 6, 23, 0.45);
+}
+
+/* Tactical gunmetal button */
+.hud-btn-chrome {
+  background: linear-gradient(180deg, #5f7288 0%, #47586c 55%, #374557 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(2, 6, 23, 0.72);
+  box-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.35);
+  transition: filter 140ms ease, border-color 140ms ease;
+}
+
+.hud-btn-chrome:hover {
+  filter: brightness(1.1);
+  border-color: rgba(148, 163, 184, 0.75);
+}
+
+.hud-btn-ice {
+  background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 52%, #0284c7 100%);
+  color: #082f49;
+  border: 1px solid rgba(12, 74, 110, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transition: filter 140ms ease;
+}
+
+.hud-btn-ice:hover {
+  filter: brightness(1.08);
+}
+
+.hud-btn-emerald {
+  background: linear-gradient(180deg, #6ee7b7 0%, #34d399 52%, #059669 100%);
+  color: #022c22;
+  border: 1px solid rgba(6, 78, 59, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: filter 140ms ease;
+}
+
+.hud-btn-emerald:hover {
   filter: brightness(1.06);
 }
 
-.y2k-input {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.68);
-  color: #0f172a;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+.hud-btn-crimson {
+  background: linear-gradient(180deg, #fca5a5 0%, #f87171 45%, #dc2626 100%);
+  color: #450a0a;
+  border: 1px solid rgba(127, 29, 29, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: filter 140ms ease;
 }
 
-.y2k-input::placeholder {
-  color: #94a3b8;
+.hud-btn-crimson:hover {
+  filter: brightness(1.06);
 }
 
-/* Chrome decorative window dots */
-.chrome-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 9999px;
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.75),
-    0 1px 1px rgba(15, 23, 42, 0.16);
+.hud-input {
+  background-color: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(100, 116, 139, 0.5);
+  color: #f8fafc;
+  box-shadow: inset 0 1px 3px rgba(2, 6, 23, 0.55);
+  transition: border-color 140ms ease;
+}
+
+.hud-input::placeholder {
+  color: #64748b;
 }
 
 /* GPU-only scanner laser sweep */
@@ -200,20 +159,18 @@ body {
   will-change: transform, opacity;
 }
 
-@keyframes alertCrimsonPulse {
+@keyframes alertRedPulse {
   0%,
   100% {
-    border-color: rgba(225, 29, 72, 0.85);
-    box-shadow: 0 10px 28px -12px rgba(225, 29, 72, 0.28);
+    border-color: #f87171;
   }
   50% {
-    border-color: rgba(225, 29, 72, 0.42);
-    box-shadow: 0 14px 36px -12px rgba(225, 29, 72, 0.18);
+    border-color: rgba(248, 113, 113, 0.45);
   }
 }
 
-.alert-crimson-pulse {
-  animation: alertCrimsonPulse 2s ease-in-out infinite;
+.alert-red-pulse {
+  animation: alertRedPulse 1.8s ease-in-out infinite;
 }
 
 .safe-pb {
@@ -222,7 +179,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .scan-laser,
-  .alert-crimson-pulse {
+  .alert-red-pulse {
     animation: none;
   }
 }

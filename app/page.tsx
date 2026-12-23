@@ -15,6 +15,7 @@ import { QRCodeCanvas } from "qrcode.react";
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   Ban,
   CheckCircle2,
@@ -87,15 +88,15 @@ const QrScannerPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300/60 bg-white/60 text-xs text-[#64748B]">
-        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-[#0284C7]" />
-        Loading optical reader...
+      <div className="hud-subpanel flex min-h-[42px] items-center justify-center rounded-[2px] font-mono text-[11px] text-[#94A3B8]">
+        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-[#7DD3FC]" />
+        INIT.SCANNER...
       </div>
     ),
   }
 );
 
-type TabKey = "manufacturer" | "custody" | "verify";
+type TabKey = "verify" | "custody" | "manufacturer";
 
 interface StatusBanner {
   tone: "success" | "error" | "info" | "warning";
@@ -105,45 +106,47 @@ interface StatusBanner {
   relayed?: boolean;
 }
 
-const STAGE_BADGE_Y2K: Record<BatchStage, string> = {
-  [BatchStage.Manufactured]: "bg-blue-50/90 text-[#1D4ED8] ring-blue-300/70",
-  [BatchStage.Distributed]: "bg-amber-50/90 text-[#B45309] ring-amber-300/70",
-  [BatchStage.AtPharmacy]: "bg-cyan-50/90 text-[#0E7490] ring-cyan-300/70",
-  [BatchStage.Dispensed]: "bg-emerald-50/90 text-[#047857] ring-emerald-300/70",
-  [BatchStage.Recalled]: "bg-rose-50/90 text-[#BE123C] ring-rose-300/80",
+const STAGE_BADGE_HUD: Record<BatchStage, string> = {
+  [BatchStage.Manufactured]:
+    "bg-[#0C4A6E]/55 text-[#7DD3FC] border-[#38BDF8]/40",
+  [BatchStage.Distributed]:
+    "bg-[#78350F]/55 text-[#FBBF24] border-[#FBBF24]/40",
+  [BatchStage.AtPharmacy]:
+    "bg-[#1E3A8A]/55 text-[#BFDBFE] border-[#60A5FA]/40",
+  [BatchStage.Dispensed]:
+    "bg-[#064E3B]/55 text-[#34D399] border-[#34D399]/40",
+  [BatchStage.Recalled]:
+    "bg-[#7F1D1D]/60 text-[#F87171] border-[#F87171]/45",
 };
 
 const ROLE_META: Record<
   AppRole,
-  { label: string; shortLabel: string; badgeClass: string; orbClass: string }
+  { label: string; shortLabel: string; dot: string; text: string }
 > = {
   ADMIN: {
-    label: "Admin",
-    shortLabel: "Admin",
-    badgeClass:
-      "bg-gradient-to-b from-white to-blue-50 text-[#1D4ED8] ring-1 ring-blue-300/80",
-    orbClass: "bg-gradient-to-b from-[#60a5fa] to-[#2563eb]",
+    label: "ADMIN",
+    shortLabel: "ADMIN",
+    dot: "bg-[#7DD3FC]",
+    text: "text-[#7DD3FC]",
   },
   SUPPLY_CHAIN: {
-    label: "Supply Chain",
-    shortLabel: "Supply",
-    badgeClass:
-      "bg-gradient-to-b from-white to-cyan-50 text-[#0E7490] ring-1 ring-cyan-300/80",
-    orbClass: "bg-gradient-to-b from-[#67e8f9] to-[#0891b2]",
+    label: "SUPPLY",
+    shortLabel: "SUPPLY",
+    dot: "bg-[#FBBF24]",
+    text: "text-[#FBBF24]",
   },
   VERIFIER: {
-    label: "Public Verifier",
-    shortLabel: "Guest",
-    badgeClass:
-      "bg-gradient-to-b from-white to-emerald-50 text-[#047857] ring-1 ring-emerald-300/80",
-    orbClass: "bg-gradient-to-b from-[#6ee7b7] to-[#059669]",
+    label: "PUBLIC VERIFIER",
+    shortLabel: "PUBLIC",
+    dot: "bg-[#34D399]",
+    text: "text-[#34D399]",
   },
 };
 
 function StageBadge({ stage }: { stage: BatchStage }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${STAGE_BADGE_Y2K[stage]}`}
+      className={`inline-flex items-center rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${STAGE_BADGE_HUD[stage]}`}
     >
       {STAGE_LABELS[stage]}
     </span>
@@ -153,11 +156,13 @@ function StageBadge({ stage }: { stage: BatchStage }) {
 function StageStepper({ stage }: { stage: BatchStage }) {
   if (stage === BatchStage.Recalled) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-rose-300 bg-rose-50/90 px-4 py-3 text-[#BE123C]">
-        <Ban className="h-5 w-5 shrink-0" />
+      <div className="flex items-center gap-3 rounded-[2px] border border-[#F87171]/60 bg-[#7F1D1D]/35 px-3.5 py-2.5 text-[#FCA5A5]">
+        <Ban className="h-4 w-4 shrink-0 text-[#F87171]" />
         <div>
-          <p className="text-sm font-bold">Batch Recalled by Regulator</p>
-          <p className="text-xs text-rose-700">
+          <p className="font-hud text-xs font-bold uppercase tracking-wider text-[#F87171]">
+            BATCH.RECALLED // LOCKED
+          </p>
+          <p className="text-[11px] text-rose-200/85">
             Custody transfers are locked. Do not distribute or dispense.
           </p>
         </div>
@@ -166,40 +171,42 @@ function StageStepper({ stage }: { stage: BatchStage }) {
   }
 
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
       {SUPPLY_CHAIN_STEPS.map((step, index) => {
         const isComplete = stage > step;
         const isCurrent = stage === step;
         return (
           <li
             key={step}
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+            className={`flex items-center gap-2 rounded-[2px] border px-2.5 py-2 text-[11px] ${
               isCurrent
                 ? step === BatchStage.Dispensed
-                  ? "border-emerald-300 bg-emerald-50/90 text-[#065F46]"
-                  : "border-blue-300 bg-blue-50/90 text-[#1E3A8A]"
+                  ? "border-[#34D399]/60 bg-[#064E3B]/45 text-[#ECFDF5]"
+                  : "border-[#7DD3FC]/60 bg-[#0C4A6E]/45 text-[#E0F2FE]"
                 : isComplete
-                  ? "border-slate-300/70 bg-white/80 text-[#0F172A]"
-                  : "border-slate-300/50 bg-white/45 text-[#64748B]"
+                  ? "border-slate-500/45 bg-slate-800/55 text-[#E2E8F0]"
+                  : "border-slate-700/50 bg-slate-900/40 text-[#64748B]"
             }`}
           >
             <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] font-mono text-[10px] font-bold ${
                 isCurrent
                   ? step === BatchStage.Dispensed
-                    ? "bg-gradient-to-b from-[#34d399] to-[#059669] text-white"
-                    : "bg-gradient-to-b from-[#3b82f6] to-[#0891b2] text-white"
+                    ? "bg-[#34D399] text-[#022C22]"
+                    : "bg-[#7DD3FC] text-[#082F49]"
                   : isComplete
-                    ? "bg-emerald-100 text-[#059669]"
-                    : "bg-slate-200/80 text-[#64748B]"
+                    ? "bg-[#34D399]/20 text-[#34D399]"
+                    : "bg-slate-800 text-[#64748B]"
               }`}
             >
               {isComplete ? "✓" : `0${index + 1}`}
             </span>
             <div className="min-w-0">
-              <p className="truncate font-semibold">{STAGE_LABELS[step]}</p>
-              <p className="truncate text-[10px] opacity-75">
-                {isCurrent ? "Active" : isComplete ? "Done" : "Queued"}
+              <p className="font-hud truncate text-[11px] font-bold uppercase tracking-wider">
+                {STAGE_LABELS[step]}
+              </p>
+              <p className="font-mono text-[9px] uppercase opacity-75">
+                {isCurrent ? "ACTIVE" : isComplete ? "OK" : "WAIT"}
               </p>
             </div>
           </li>
@@ -219,39 +226,39 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
 
   if (records.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-slate-300/80 bg-white/50 px-4 py-4 text-center text-xs text-[#64748B]">
-        No custody events recorded yet.
+      <p className="hud-subpanel rounded-[2px] px-4 py-4 text-center font-mono text-[11px] text-[#64748B]">
+        NO.CUSTODY.RECORDS.FOUND
       </p>
     );
   }
 
   return (
-    <ol className="relative space-y-2.5 before:absolute before:bottom-4 before:left-[11px] before:top-4 before:w-px before:bg-slate-300/90">
+    <ol className="relative space-y-2 before:absolute before:bottom-4 before:left-[9px] before:top-4 before:w-px before:bg-slate-600/70">
       {records.map((rec, idx) => {
         const isOpen = expandedIdx === idx;
         return (
-          <li key={`${rec.timestamp}-${idx}`} className="relative pl-7">
+          <li key={`${rec.timestamp}-${idx}`} className="relative pl-6">
             <span
-              className={`absolute left-[5px] top-4 h-3 w-3 rounded-full border-2 border-[#0891B2] transition-colors ${
-                isOpen ? "bg-[#06B6D4]" : "bg-white"
+              className={`absolute left-[5px] top-4 h-2.5 w-2.5 border border-[#7DD3FC] ${
+                isOpen ? "bg-[#7DD3FC]" : "bg-[#1E293B]"
               }`}
             />
-            <div className="overflow-hidden rounded-xl border border-slate-300/75 bg-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition hover:border-blue-300">
+            <div className="overflow-hidden rounded-[2px] border border-slate-600/45 bg-slate-900/55 transition hover:border-slate-400/60">
               <button
                 type="button"
                 onClick={() => setExpandedIdx(isOpen ? null : idx)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <StageBadge stage={rec.stage} />
-                  <span className="truncate font-mono text-[11px] text-[#334155]">
+                  <span className="truncate font-mono text-[11px] text-[#CBD5E1]">
                     {shortenAddress(rec.from)} → {shortenAddress(rec.to)}
                   </span>
                 </div>
                 <motion.span
                   animate={{ rotate: isOpen ? 180 : 0 }}
                   transition={SPRING_ACCORDION}
-                  className="shrink-0 text-[#64748B]"
+                  className="shrink-0 text-[#94A3B8]"
                 >
                   <ChevronDown className="h-4 w-4" />
                 </motion.span>
@@ -266,30 +273,30 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
                     transition={SPRING_ACCORDION}
                     className="overflow-hidden"
                   >
-                    <div className="space-y-2 border-t border-slate-200/80 bg-[#F8FBFF]/90 px-3.5 py-3 text-[11px]">
+                    <div className="space-y-2 border-t border-slate-700/60 bg-[#0F172A]/75 px-3 py-2.5 text-[11px]">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                            From
+                          <p className="font-mono text-[9px] uppercase tracking-wider text-[#64748B]">
+                            FROM.ADDR
                           </p>
-                          <p className="break-all font-mono text-[#0F172A]">
+                          <p className="break-all font-mono text-[#E2E8F0]">
                             {rec.from}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                            To
+                          <p className="font-mono text-[9px] uppercase tracking-wider text-[#64748B]">
+                            TO.ADDR
                           </p>
-                          <p className="break-all font-mono text-[#0F172A]">
+                          <p className="break-all font-mono text-[#E2E8F0]">
                             {rec.to}
                           </p>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/60 pt-2">
-                        <span className="text-[#334155]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                        <span className="text-[#CBD5E1]">
                           {rec.note || "Verified custody checkpoint"}
                         </span>
-                        <span className="font-mono text-[10px] text-[#64748B]">
+                        <span className="font-mono text-[10px] text-[#94A3B8]">
                           {formatTimestamp(rec.timestamp)}
                         </span>
                       </div>
@@ -313,10 +320,10 @@ function NoticeBanner({
   onDismiss: () => void;
 }) {
   const styles: Record<StatusBanner["tone"], string> = {
-    success: "border-emerald-300 bg-emerald-50/90 text-[#065F46]",
-    error: "border-rose-300 bg-rose-50/90 text-[#9F1239]",
-    warning: "border-amber-300 bg-amber-50/90 text-[#92400E]",
-    info: "border-sky-300 bg-sky-50/90 text-[#0C4A6E]",
+    success: "border-[#34D399]/55 bg-[#064E3B]/50 text-[#D1FAE5]",
+    error: "border-[#F87171]/60 bg-[#7F1D1D]/50 text-[#FEE2E2]",
+    warning: "border-[#FBBF24]/55 bg-[#78350F]/45 text-[#FEF3C7]",
+    info: "border-[#7DD3FC]/55 bg-[#0C4A6E]/50 text-[#E0F2FE]",
   };
 
   return (
@@ -325,47 +332,47 @@ function NoticeBanner({
         <motion.div
           key={`${banner.tone}-${banner.title}`}
           role="status"
-          initial={{ opacity: 0, y: -8, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.98 }}
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
           transition={SPRING_NAV}
-          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm backdrop-blur-md ${styles[banner.tone]}`}
+          className={`flex items-start justify-between gap-3 rounded-[2px] border px-3.5 py-2.5 text-xs ${styles[banner.tone]}`}
         >
-          <div className="flex min-w-0 items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2">
             {banner.tone === "success" ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#34D399]" />
             ) : banner.tone === "error" ? (
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E11D48]" />
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" />
             ) : banner.tone === "warning" ? (
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" />
             ) : (
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0284C7]" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#7DD3FC]" />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">{banner.title}</p>
+                <p className="font-hud text-xs font-bold uppercase tracking-wider">
+                  {banner.title}
+                </p>
                 {banner.relayed ? (
-                  <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#0284C7] ring-1 ring-sky-200">
-                    Relayed
+                  <span className="border border-[#7DD3FC]/45 bg-[#0C4A6E]/70 px-1.5 py-px font-mono text-[9px] uppercase text-[#7DD3FC]">
+                    RELAYED
                   </span>
                 ) : null}
               </div>
               {banner.detail ? (
-                <p className="mt-0.5 break-words text-xs opacity-90">
-                  {banner.detail}
-                </p>
+                <p className="mt-0.5 break-words opacity-90">{banner.detail}</p>
               ) : null}
               {banner.txHash ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs opacity-85">
-                  <span>{shortenAddress(banner.txHash)}</span>
+                <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] opacity-85">
+                  <span>TX {shortenAddress(banner.txHash)}</span>
                   {getExplorerTxUrl(banner.txHash) ? (
                     <a
                       href={getExplorerTxUrl(banner.txHash) ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-sans font-semibold underline"
+                      className="inline-flex items-center gap-1 underline"
                     >
-                      Etherscan <ExternalLink className="h-3 w-3" />
+                      ETHERSCAN <ExternalLink className="h-3 w-3" />
                     </a>
                   ) : null}
                 </div>
@@ -375,9 +382,9 @@ function NoticeBanner({
           <button
             type="button"
             onClick={onDismiss}
-            className="min-h-[32px] shrink-0 rounded-md px-2 text-xs font-medium opacity-70 transition hover:opacity-100"
+            className="font-hud min-h-[28px] shrink-0 px-2 text-[11px] font-bold uppercase tracking-wider opacity-75 hover:opacity-100"
           >
-            Dismiss
+            CLOSE
           </button>
         </motion.div>
       ) : null}
@@ -394,7 +401,6 @@ export default function PharmaTracePage() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  // Public Verify & Scan default
   const [activeTab, setActiveTab] = useState<TabKey>("verify");
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
   const [banner, setBanner] = useState<StatusBanner | null>(null);
@@ -452,20 +458,20 @@ export default function PharmaTracePage() {
     }> = [
       {
         key: "verify",
-        label: "Verify & Scan",
-        mobileLabel: "Verify",
+        label: "VERIFY & SCAN",
+        mobileLabel: "VERIFY",
         icon: ScanLine,
       },
       {
         key: "custody",
-        label: "Transfer Custody",
-        mobileLabel: "Custody",
+        label: "TRANSFER CUSTODY",
+        mobileLabel: "CUSTODY",
         icon: Truck,
       },
       {
         key: "manufacturer",
-        label: "Manufacture & Admin",
-        mobileLabel: "Admin",
+        label: "MANUFACTURE & ADMIN",
+        mobileLabel: "ADMIN",
         icon: Factory,
       },
     ];
@@ -505,10 +511,10 @@ export default function PharmaTracePage() {
     setRole(nextRole);
     setBanner({
       tone: "success",
-      title: `Signed in as ${ROLE_META[nextRole].label}`,
+      title: `AUTH.OK // ${ROLE_META[nextRole].label}`,
       detail:
         nextRole === "ADMIN"
-          ? "Full OS access unlocked: Verify, Transfer Custody, and Manufacture & Admin."
+          ? "Full access unlocked: Verify, Transfer Custody, and Manufacture & Admin."
           : "Access unlocked: Verify & Scan and Transfer Custody.",
     });
     if (nextRole === "ADMIN") setActiveTab("manufacturer");
@@ -525,8 +531,8 @@ export default function PharmaTracePage() {
       setLoggingOut(false);
       setBanner({
         tone: "info",
-        title: "Signed out",
-        detail: "Switched back to Public Verifier mode.",
+        title: "SESSION.TERMINATED",
+        detail: "Returned to PUBLIC VERIFIER mode.",
       });
     }
   }, []);
@@ -564,7 +570,7 @@ export default function PharmaTracePage() {
       if (roles.error) {
         setBanner({
           tone: "warning",
-          title: "Could not load contract roles",
+          title: "ROLE.READ.WARNING",
           detail: roles.error,
         });
       }
@@ -580,7 +586,7 @@ export default function PharmaTracePage() {
     } catch (err) {
       setBanner({
         tone: "error",
-        title: "Could not switch network",
+        title: "NETWORK.SWITCH.FAILED",
         detail: extractErrorMessage(err),
       });
     }
@@ -625,7 +631,7 @@ export default function PharmaTracePage() {
         void syncWallet(list[0]).catch((err) => {
           setBanner({
             tone: "error",
-            title: "Wallet sync failed",
+            title: "WALLET.SYNC.FAILED",
             detail: extractErrorMessage(err),
           });
         });
@@ -644,7 +650,7 @@ export default function PharmaTracePage() {
           .catch((err) => {
             setBanner({
               tone: "error",
-              title: "Network sync failed",
+              title: "NETWORK.SYNC.FAILED",
               detail: extractErrorMessage(err),
             });
           });
@@ -680,7 +686,7 @@ export default function PharmaTracePage() {
       setCustodyRecords([]);
       setBanner({
         tone: "error",
-        title: "Batch lookup failed",
+        title: "BATCH.LOOKUP.FAILED",
         detail: extractErrorMessage(err),
       });
     } finally {
@@ -706,7 +712,7 @@ export default function PharmaTracePage() {
         setVerifiedScans([]);
         setBanner({
           tone: "error",
-          title: "Verification failed",
+          title: "VERIFICATION.FAILED",
           detail: extractErrorMessage(err),
         });
       } finally {
@@ -721,7 +727,7 @@ export default function PharmaTracePage() {
     setVerifyInputId(targetId);
     setSimulatingScan(true);
     setBanner(null);
-    await new Promise((resolve) => setTimeout(resolve, 1300));
+    await new Promise((resolve) => setTimeout(resolve, 1250));
     await loadBatchForVerify(targetId);
     setSimulatingScan(false);
   }, [loadBatchForVerify, verifyInputId]);
@@ -731,7 +737,7 @@ export default function PharmaTracePage() {
       setVerifyInputId(parsedId);
       setBanner({
         tone: "info",
-        title: source === "camera" ? "QR code scanned" : "QR image decoded",
+        title: source === "camera" ? "QR.DECODED // CAM" : "QR.DECODED // FILE",
         detail: `Loaded batch ID: ${parsedId}`,
       });
       if (configured) void loadBatchForVerify(parsedId);
@@ -750,7 +756,7 @@ export default function PharmaTracePage() {
     if (!id || !drug || !mfg) {
       setBanner({
         tone: "warning",
-        title: "Missing batch details",
+        title: "MISSING.FIELDS",
         detail: "Fill in Batch ID, Drug Name, and Manufacturer Name.",
       });
       return;
@@ -758,7 +764,7 @@ export default function PharmaTracePage() {
     if (!Number.isInteger(qty) || qty <= 0) {
       setBanner({
         tone: "warning",
-        title: "Invalid quantity",
+        title: "INVALID.QUANTITY",
         detail: "Quantity must be a positive whole number.",
       });
       return;
@@ -766,7 +772,7 @@ export default function PharmaTracePage() {
     if (!expiryDate) {
       setBanner({
         tone: "warning",
-        title: "Expiry date required",
+        title: "EXPIRY.REQUIRED",
         detail: "Select a future expiration date for this batch.",
       });
       return;
@@ -778,7 +784,7 @@ export default function PharmaTracePage() {
     if (!Number.isFinite(expiryUnix) || expiryUnix <= Math.floor(Date.now() / 1000)) {
       setBanner({
         tone: "warning",
-        title: "Invalid expiry date",
+        title: "INVALID.EXPIRY",
         detail: "Expiration date must be in the future.",
       });
       return;
@@ -811,8 +817,8 @@ export default function PharmaTracePage() {
         setDrugName("");
         setBanner({
           tone: "success",
-          title: "Batch registered & QR generated",
-          detail: `Batch ${id} is now on-chain in the Manufactured stage.`,
+          title: "BATCH.REGISTERED",
+          detail: `Batch ${id} anchored on Sepolia in Manufactured stage.`,
           txHash: data.txHash,
           relayed: true,
         });
@@ -823,7 +829,7 @@ export default function PharmaTracePage() {
       if (!data.fallbackWallet) {
         setBanner({
           tone: "error",
-          title: "Batch registration failed",
+          title: "REGISTER.FAILED",
           detail: data.error || "Unable to register batch.",
         });
         return;
@@ -839,8 +845,8 @@ export default function PharmaTracePage() {
       );
       setBanner({
         tone: "info",
-        title: "Registering batch via wallet...",
-        detail: `Submitting ${id} (${drug})`,
+        title: "TX.SUBMITTING",
+        detail: `Submitting ${id} (${drug}) via wallet`,
         txHash: tx.hash,
       });
       await tx.wait();
@@ -849,8 +855,8 @@ export default function PharmaTracePage() {
       setDrugName("");
       setBanner({
         tone: "success",
-        title: "Batch registered & QR generated",
-        detail: `Batch ${id} is now on-chain in the Manufactured stage.`,
+        title: "BATCH.REGISTERED",
+        detail: `Batch ${id} anchored on Sepolia.`,
         txHash: tx.hash,
       });
       await syncWallet(address);
@@ -858,7 +864,7 @@ export default function PharmaTracePage() {
     } catch (err) {
       setBanner({
         tone: "error",
-        title: "Batch registration failed",
+        title: "REGISTER.FAILED",
         detail: extractErrorMessage(err),
       });
     } finally {
@@ -866,7 +872,7 @@ export default function PharmaTracePage() {
     }
   };
 
-  // Recall Batch ONLY (protected Admin backend with wallet fallback)
+  // Recall Batch ONLY
   const handleRecallBatch = async (e: FormEvent) => {
     e.preventDefault();
     const id = recallBatchId.trim();
@@ -874,7 +880,7 @@ export default function PharmaTracePage() {
     if (!id) {
       setBanner({
         tone: "warning",
-        title: "Batch ID required",
+        title: "BATCH.ID.REQUIRED",
         detail: "Enter the batch ID to recall.",
       });
       return;
@@ -898,8 +904,8 @@ export default function PharmaTracePage() {
       if (res.ok && data.ok) {
         setBanner({
           tone: "warning",
-          title: "Batch recalled",
-          detail: `Batch ${id} has been permanently marked as Recalled.`,
+          title: "BATCH.RECALLED",
+          detail: `Batch ${id} permanently marked Recalled.`,
           txHash: data.txHash,
           relayed: true,
         });
@@ -913,7 +919,7 @@ export default function PharmaTracePage() {
       if (!data.fallbackWallet) {
         setBanner({
           tone: "error",
-          title: "Recall failed",
+          title: "RECALL.FAILED",
           detail: data.error || "Unable to recall batch.",
         });
         return;
@@ -924,8 +930,8 @@ export default function PharmaTracePage() {
       await tx.wait();
       setBanner({
         tone: "warning",
-        title: "Batch recalled",
-        detail: `Batch ${id} has been permanently marked as Recalled.`,
+        title: "BATCH.RECALLED",
+        detail: `Batch ${id} permanently marked Recalled.`,
         txHash: tx.hash,
       });
       setRecallBatchId("");
@@ -935,7 +941,7 @@ export default function PharmaTracePage() {
     } catch (err) {
       setBanner({
         tone: "error",
-        title: "Recall failed",
+        title: "RECALL.FAILED",
         detail: extractErrorMessage(err),
       });
     } finally {
@@ -943,7 +949,7 @@ export default function PharmaTracePage() {
     }
   };
 
-  // Transfer Custody (Relayer-first with wallet fallback)
+  // Transfer Custody
   const handleTransferCustody = async (e: FormEvent) => {
     e.preventDefault();
     if (!custodyBatch) return;
@@ -952,7 +958,7 @@ export default function PharmaTracePage() {
     if (!isAddress(to)) {
       setBanner({
         tone: "warning",
-        title: "Invalid recipient address",
+        title: "INVALID.ADDRESS",
         detail: "Enter a valid 0x wallet address for the next custodian.",
       });
       return;
@@ -984,8 +990,8 @@ export default function PharmaTracePage() {
         setTransferNote("");
         setBanner({
           tone: "success",
-          title: "Custody transferred",
-          detail: `${custodyBatch.batchId} handed over to ${shortenAddress(to)} at stage ${STAGE_LABELS[nextStage]}.`,
+          title: "CUSTODY.TRANSFERRED",
+          detail: `${custodyBatch.batchId} handed over to ${shortenAddress(to)} (${STAGE_LABELS[nextStage]}).`,
           txHash: data.txHash,
           relayed: true,
         });
@@ -996,7 +1002,7 @@ export default function PharmaTracePage() {
       if (!data.fallbackWallet) {
         setBanner({
           tone: "error",
-          title: "Custody transfer failed",
+          title: "TRANSFER.FAILED",
           detail: data.error || "Unable to transfer custody.",
         });
         return;
@@ -1011,7 +1017,7 @@ export default function PharmaTracePage() {
       );
       setBanner({
         tone: "info",
-        title: "Submitting custody transfer via wallet...",
+        title: "TX.SUBMITTING",
         detail: `${custodyBatch.batchId} → ${STAGE_LABELS[nextStage]}`,
         txHash: tx.hash,
       });
@@ -1020,15 +1026,15 @@ export default function PharmaTracePage() {
       setTransferNote("");
       setBanner({
         tone: "success",
-        title: "Custody transferred",
-        detail: `${custodyBatch.batchId} handed over to ${shortenAddress(to)} at stage ${STAGE_LABELS[nextStage]}.`,
+        title: "CUSTODY.TRANSFERRED",
+        detail: `${custodyBatch.batchId} handed over to ${shortenAddress(to)} (${STAGE_LABELS[nextStage]}).`,
         txHash: tx.hash,
       });
       await loadBatchForCustody(custodyBatch.batchId);
     } catch (err) {
       setBanner({
         tone: "error",
-        title: "Custody transfer failed",
+        title: "TRANSFER.FAILED",
         detail: extractErrorMessage(err),
       });
     } finally {
@@ -1036,13 +1042,13 @@ export default function PharmaTracePage() {
     }
   };
 
-  // Log Scan (Public — gasless relayer with wallet fallback)
+  // Log Scan
   const handleLogScan = async () => {
     const id = parseBatchQrPayload(verifyInputId);
     if (!id) {
       setBanner({
         tone: "warning",
-        title: "Batch ID required",
+        title: "BATCH.ID.REQUIRED",
         detail: "Scan a QR code or enter a Batch ID first.",
       });
       return;
@@ -1073,15 +1079,15 @@ export default function PharmaTracePage() {
           alertTriggered
             ? {
                 tone: "error",
-                title: "COUNTERFEIT ALERT TRIGGERED",
-                detail: `Batch ${id} was scanned again after being Dispensed. This may indicate cloned or counterfeit packaging.`,
+                title: "COUNTERFEIT.ALERT // CLONE",
+                detail: `Batch ${id} scanned again post-dispense.`,
                 txHash: data.txHash,
                 relayed: true,
               }
             : {
                 tone: "success",
-                title: "Scan recorded on-chain",
-                detail: `Verification scan logged for ${id} at ${location}.`,
+                title: "SCAN.LOGGED",
+                detail: `Scan recorded for ${id} at ${location}.`,
                 txHash: data.txHash,
                 relayed: true,
               }
@@ -1092,7 +1098,7 @@ export default function PharmaTracePage() {
       if (!data.fallbackWallet) {
         setBanner({
           tone: "error",
-          title: "Scan failed",
+          title: "SCAN.FAILED",
           detail: data.error || "Unable to log scan.",
         });
         return;
@@ -1102,7 +1108,7 @@ export default function PharmaTracePage() {
       const tx = await contract.logScan(id, location);
       setBanner({
         tone: "info",
-        title: "Logging verification scan via wallet...",
+        title: "TX.SUBMITTING",
         detail: `Recording scan for ${id}`,
         txHash: tx.hash,
       });
@@ -1132,21 +1138,21 @@ export default function PharmaTracePage() {
         alertTriggered
           ? {
               tone: "error",
-              title: "COUNTERFEIT ALERT TRIGGERED",
-              detail: `Batch ${id} was scanned again after being Dispensed. This may indicate a cloned QR code.`,
+              title: "COUNTERFEIT.ALERT // CLONE",
+              detail: `Batch ${id} scanned again post-dispense.`,
               txHash: tx.hash,
             }
           : {
               tone: "success",
-              title: "Scan recorded on-chain",
-              detail: `Verification scan logged for ${id} at ${location}.`,
+              title: "SCAN.LOGGED",
+              detail: `Scan recorded for ${id} at ${location}.`,
               txHash: tx.hash,
             }
       );
     } catch (err) {
       setBanner({
         tone: "error",
-        title: "Failed to log scan",
+        title: "SCAN.FAILED",
         detail: extractErrorMessage(err),
       });
     } finally {
@@ -1154,7 +1160,6 @@ export default function PharmaTracePage() {
     }
   };
 
-  // QR label helpers
   const qrPayload = useMemo(
     () => (qrBatchId.trim() ? encodeBatchQrPayload(qrBatchId) : ""),
     [qrBatchId]
@@ -1191,152 +1196,87 @@ export default function PharmaTracePage() {
 
   const currentRoleMeta = ROLE_META[role];
 
-  // Live telemetry values for Left Vertical Rail
-  const telemetryIndexed = batchIds.length;
-  const telemetryCounterfeits = verifiedBatch
+  // Lower 3-column telemetry values
+  const deckIndexed = batchIds.length;
+  const deckCounterfeits = verifiedBatch
     ? verifiedBatch.counterfeitFlagged || lastScanAlert
       ? Math.max(1, verifiedBatch.postDispenseScanCount - 1)
       : 0
     : 0;
-  const telemetryIntegrity = verifiedBatch
+  const deckIntegrity = verifiedBatch
     ? verifiedBatch.counterfeitFlagged || lastScanAlert
-      ? {
-          label: "ALERT",
-          sub: "Clone detected",
-          color: "text-[#E11D48]",
-          accent: "crimson" as const,
-        }
+      ? { label: "ALERT", sub: "Duplicate post-dispense", color: "text-[#F87171]", accent: "crimson" as const }
       : verifiedBatch.stage === BatchStage.Recalled
-        ? {
-            label: "RECALLED",
-            sub: "Locked by admin",
-            color: "text-[#E11D48]",
-            accent: "crimson" as const,
-          }
-        : {
-            label: "VERIFIED",
-            sub: "Chain intact",
-            color: "text-[#059669]",
-            accent: "emerald" as const,
-          }
-    : {
-        label: "STANDBY",
-        sub: "Sepolia synced",
-        color: "text-[#0284C7]",
-        accent: "aqua" as const,
-      };
+        ? { label: "RECALLED", sub: "Locked by regulator", color: "text-[#F87171]", accent: "crimson" as const }
+        : { label: "VERIFIED", sub: `${verifiedCustody.length} custody hops`, color: "text-[#34D399]", accent: "emerald" as const }
+    : { label: "STANDBY", sub: "Sepolia RPC online", color: "text-[#FBBF24]", accent: "amber" as const };
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen overflow-x-hidden pb-24 text-[#0F172A] sm:pb-16">
-        {/* Pearlescent Ice-Blue / Silver Geometric Constellation Canvas (z-0) */}
+      <div className="relative min-h-screen overflow-x-hidden pb-20 text-[#E2E8F0] sm:pb-12">
+        {/* Atmospheric Slate-Navy Dot-Grid & Steel/Ice Constellation Canvas (z-0) */}
         <MolecularBg />
 
-        {/* App shell cleanly above canvas (z-10) */}
-        <div className="relative z-10">
-          {/* Top Floating System Dock (NO raw wallet or contract hex pills) */}
-          <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6">
-            <div className="y2k-dock mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-2xl px-3.5 py-2 sm:gap-4 sm:px-5">
-              {/* Brand Mark */}
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-300/80 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#0891b2] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_14px_-6px_rgba(37,99,235,0.6)]">
-                  <ShieldCheck className="h-5 w-5" />
+        <div className="relative z-10 mx-auto max-w-6xl px-3 pt-3 sm:px-6 sm:pt-4">
+          {/* ═══ TIER 1: TOP CHROME MASTHEAD & TAB STRIP ═══ */}
+          <header className="hud-panel sticky top-2 z-30 rounded-[2px]">
+            {/* Masthead Strip */}
+            <div className="hud-chrome-bar flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-slate-950/70 bg-slate-900/75 text-[#7DD3FC]">
+                  <ShieldCheck className="h-4 w-4" />
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold tracking-tight text-[#0F172A] sm:text-base">
-                      PharmaTrace
-                    </span>
-                    <span className="hidden rounded-full border border-slate-300/80 bg-white/80 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wider text-[#0284C7] sm:inline">
-                      OS v2
-                    </span>
-                  </div>
-                  <p className="hidden truncate font-mono text-[10px] text-[#64748B] sm:block">
-                    SEPOLIA · CHAIN {TARGET_CHAIN_ID}
+                <div className="min-w-0 leading-tight">
+                  <p className="font-hud truncate text-base font-bold uppercase tracking-[0.16em] text-[#F8FAFC] sm:text-lg">
+                    PHARMATRACE
+                  </p>
+                  <p className="truncate font-mono text-[10px] uppercase tracking-widest text-slate-200/80">
+                    CLINICAL SUPPLY // SEPOLIA
                   </p>
                 </div>
               </div>
 
-              {/* Glossy Pill Tabs with layoutId="navPill" */}
-              <nav
-                aria-label="Primary navigation"
-                className="hidden items-center gap-1 rounded-full border border-slate-300/75 bg-white/55 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] lg:flex"
-              >
-                {visibleTabs.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setActiveTab(tab.key)}
-                      className={`relative flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                        isActive
-                          ? "text-white"
-                          : "text-[#334155] hover:text-[#0F172A]"
-                      }`}
-                    >
-                      {isActive ? (
-                        <motion.span
-                          layoutId="navPill"
-                          transition={SPRING_NAV}
-                          className="absolute inset-0 rounded-full border border-blue-700/50 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#0891b2] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_12px_-4px_rgba(37,99,235,0.6)]"
-                        />
-                      ) : null}
-                      <span className="relative z-10 inline-flex items-center gap-1.5">
-                        <Icon className="h-3.5 w-3.5" />
-                        {tab.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* Right: Role Status Orb + Access / Sign out */}
+              {/* Right: Role Indicator + ACCESS / SIGN OUT (no raw hex pills) */}
               <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] ${currentRoleMeta.badgeClass}`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full shadow-[inset_0_1px_1px_rgba(255,255,255,0.75)] ${currentRoleMeta.orbClass}`}
-                  />
-                  <span className="hidden sm:inline">{currentRoleMeta.label}</span>
-                  <span className="sm:hidden">{currentRoleMeta.shortLabel}</span>
+                <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-slate-950/60 bg-slate-900/65 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider">
+                  <span className={`h-2 w-2 ${currentRoleMeta.dot}`} />
+                  <span className={`hidden sm:inline ${currentRoleMeta.text}`}>
+                    {currentRoleMeta.label}
+                  </span>
+                  <span className={`sm:hidden ${currentRoleMeta.text}`}>
+                    {currentRoleMeta.shortLabel}
+                  </span>
                 </span>
 
                 {role === "VERIFIER" ? (
                   <motion.button
                     type="button"
-                    whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={() => setAuthModalOpen(true)}
-                    className="y2k-btn-primary inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold"
+                    className="hud-btn-ice font-hud inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] px-3 text-xs font-bold uppercase tracking-wider"
                   >
-                    <KeyRound className="relative z-10 h-3.5 w-3.5" />
-                    <span className="relative z-10">Access</span>
+                    <KeyRound className="h-3.5 w-3.5" />
+                    ACCESS
                   </motion.button>
                 ) : (
                   <motion.button
                     type="button"
-                    whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={() => void handleLogout()}
                     disabled={loggingOut}
-                    className="y2k-btn-silver inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold hover:text-[#BE123C]"
+                    className="hud-btn-chrome font-hud inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] px-3 text-xs font-bold uppercase tracking-wider hover:text-[#FCA5A5]"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Sign out</span>
+                    <span className="hidden sm:inline">SIGN OUT</span>
                   </motion.button>
                 )}
               </div>
             </div>
-          </header>
 
-          <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-            {/* Tablet Pill Bar (sm to lg) */}
+            {/* Segmented Gunmetal Tab Strip preserving layoutId="navPill" */}
             <nav
-              aria-label="Tablet navigation"
-              className="y2k-dock hidden items-center gap-1.5 rounded-2xl p-1.5 sm:flex lg:hidden"
+              aria-label="Primary HUD navigation"
+              className="hidden items-stretch divide-x divide-slate-950/70 bg-[#2A394B] sm:flex"
             >
               {visibleTabs.map((tab) => {
                 const Icon = tab.icon;
@@ -1346,1131 +1286,22 @@ export default function PharmaTracePage() {
                     key={tab.key}
                     type="button"
                     onClick={() => setActiveTab(tab.key)}
-                    className={`relative flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                    className={`font-hud relative flex min-h-[38px] flex-1 items-center justify-center gap-2 px-4 text-xs font-bold uppercase tracking-[0.14em] transition-colors ${
                       isActive
-                        ? "text-white"
-                        : "text-[#334155] hover:text-[#0F172A]"
+                        ? "text-[#082F49]"
+                        : "text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
                     {isActive ? (
                       <motion.span
-                        layoutId="navPillTablet"
+                        layoutId="navPill"
                         transition={SPRING_NAV}
-                        className="absolute inset-0 rounded-xl border border-blue-700/50 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#0891b2] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]"
+                        className="absolute inset-0 bg-gradient-to-b from-[#BAE6FD] via-[#7DD3FC] to-[#38BDF8] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]"
                       />
                     ) : null}
                     <span className="relative z-10 inline-flex items-center gap-2">
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-3.5 w-3.5" />
                       {tab.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Wrong Chain Banner */}
-            {isWrongChain ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-[#92400E] backdrop-blur-md">
-                <span>
-                  Connected wallet is on the wrong network. Switch to{" "}
-                  <strong>{TARGET_CHAIN_NAME}</strong> (Chain ID {TARGET_CHAIN_ID}).
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSwitchChain}
-                  className="y2k-btn-primary min-h-[38px] rounded-full px-3.5 py-1.5 text-xs font-bold"
-                >
-                  <span className="relative z-10">Switch to {TARGET_CHAIN_NAME}</span>
-                </button>
-              </div>
-            ) : null}
-
-            <NoticeBanner banner={banner} onDismiss={() => setBanner(null)} />
-
-            {/* Asymmetric Y2K Floating OS Grid: 3-col Left Vertical Telemetry Rail + 9-col Main Workspace */}
-            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-              {/* LEFT VERTICAL TELEMETRY RAIL (3 cols) */}
-              <aside
-                aria-label="System telemetry"
-                className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-3 lg:grid-cols-1"
-              >
-                <FloatingPane delay={0} amplitude={5} duration={5.8}>
-                  <div className="y2k-window overflow-hidden rounded-2xl">
-                    <OsTitleBar title="batches.log" meta="LIVE" accent="blue" />
-                    <div className="p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748B]">
-                          Indexed Batches
-                        </span>
-                        <Activity className="h-4 w-4 text-[#2563EB]" />
-                      </div>
-                      <p className="mt-2 font-mono text-3xl font-bold tracking-tight text-[#0F172A]">
-                        <AnimatedCounter value={telemetryIndexed} />
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#64748B]">
-                        {verifiedBatch
-                          ? `${verifiedBatch.totalScans} scans on active batch`
-                          : "Synced from Sepolia RPC"}
-                      </p>
-                    </div>
-                  </div>
-                </FloatingPane>
-
-                <FloatingPane delay={0.7} amplitude={6} duration={6.9}>
-                  <div className="y2k-window overflow-hidden rounded-2xl">
-                    <OsTitleBar
-                      title="integrity.chk"
-                      meta="SHA"
-                      accent={telemetryIntegrity.accent}
-                    />
-                    <div className="p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748B]">
-                          Integrity Status
-                        </span>
-                        <ShieldCheck className="h-4 w-4 text-[#059669]" />
-                      </div>
-                      <p
-                        className={`mt-2 font-mono text-xl font-bold tracking-tight ${telemetryIntegrity.color}`}
-                      >
-                        {telemetryIntegrity.label}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#64748B]">
-                        {telemetryIntegrity.sub}
-                      </p>
-                    </div>
-                  </div>
-                </FloatingPane>
-
-                <FloatingPane delay={1.3} amplitude={5.5} duration={7.7}>
-                  <div className="y2k-window overflow-hidden rounded-2xl">
-                    <OsTitleBar
-                      title="alerts.sys"
-                      meta="SEC"
-                      accent="crimson"
-                    />
-                    <div className="p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#64748B]">
-                          Counterfeits Flagged
-                        </span>
-                        <ShieldAlert className="h-4 w-4 text-[#E11D48]" />
-                      </div>
-                      <p className="mt-2 font-mono text-3xl font-bold tracking-tight text-[#0F172A]">
-                        <AnimatedCounter value={telemetryCounterfeits} />
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#64748B]">
-                        {telemetryCounterfeits > 0
-                          ? "Post-dispense clone alert"
-                          : "Zero duplicate scans"}
-                      </p>
-                    </div>
-                  </div>
-                </FloatingPane>
-
-                {/* Quick Sample Shortcut (desktop rail footer) */}
-                <div className="hidden rounded-2xl border border-slate-300/65 bg-white/55 p-3.5 text-[11px] text-[#334155] backdrop-blur-md lg:block">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                    Sample Batch
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab("verify");
-                      setVerifyInputId("PT-2026-0001");
-                      void loadBatchForVerify("PT-2026-0001");
-                    }}
-                    className="y2k-btn-silver mt-2 flex min-h-[38px] w-full items-center justify-between rounded-xl px-3 font-mono text-xs font-semibold text-[#0F172A]"
-                  >
-                    <span>PT-2026-0001</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#0284C7]" />
-                  </button>
-                </div>
-              </aside>
-
-              {/* MAIN FLOATING WORKSPACE (9 cols) */}
-              <div className="min-w-0 lg:col-span-9">
-                <AnimatePresence mode="wait">
-                  {/* VERIFY & SCAN */}
-                  {activeTab === "verify" ? (
-                    <ViewTransition
-                      key="view-verify"
-                      className="grid grid-cols-1 gap-5 xl:grid-cols-12"
-                    >
-                      {/* Optical QR Console Window */}
-                      <FloatingPane
-                        delay={0.35}
-                        amplitude={6}
-                        duration={7.2}
-                        className="xl:col-span-5"
-                      >
-                        <section className="y2k-window overflow-hidden rounded-2xl">
-                          <OsTitleBar
-                            title="qr_scanner.exe"
-                            meta="PUBLIC"
-                            accent="aqua"
-                          />
-                          <div className="space-y-4 p-5">
-                            <div>
-                              <h2 className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                                <ScanLine className="h-5 w-5 text-[#0284C7]" />
-                                Verify &amp; Scan
-                              </h2>
-                              <p className="mt-1 text-xs text-[#334155]">
-                                Zero login or wallet needed. Quick-fill{" "}
-                                <button
-                                  type="button"
-                                  onClick={() => setVerifyInputId("PT-2026-0001")}
-                                  className="font-mono font-semibold text-[#0284C7] underline-offset-2 hover:underline"
-                                >
-                                  PT-2026-0001
-                                </button>
-                                .
-                              </p>
-                            </div>
-
-                            <QrLaserScan
-                              scanning={simulatingScan}
-                              batchId={verifyInputId || "PT-2026-0001"}
-                            />
-
-                            <motion.button
-                              type="button"
-                              whileHover={{ y: -1 }}
-                              whileTap={{ scale: 0.98 }}
-                              onClick={() => void handleSimulateScan()}
-                              disabled={simulatingScan || !configured}
-                              className="y2k-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50"
-                            >
-                              {simulatingScan ? (
-                                <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                              ) : (
-                                <ScanLine className="relative z-10 h-4 w-4" />
-                              )}
-                              <span className="relative z-10">
-                                {simulatingScan
-                                  ? "Scanning Sepolia..."
-                                  : "Simulate QR Scan"}
-                              </span>
-                            </motion.button>
-
-                            <QrScannerPanel onDecoded={handleQrDecoded} />
-
-                            <div className="space-y-3 border-t border-slate-300/60 pt-4">
-                              <input
-                                id="verifyBatchId"
-                                type="text"
-                                value={verifyInputId}
-                                onChange={(e) => setVerifyInputId(e.target.value)}
-                                placeholder="PT-2026-0001"
-                                className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#0284C7]"
-                              />
-                              <div className="relative">
-                                <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-                                <input
-                                  id="scanLocation"
-                                  type="text"
-                                  value={scanLocation}
-                                  onChange={(e) => setScanLocation(e.target.value)}
-                                  placeholder="Scan location (optional)"
-                                  className="y2k-input min-h-[44px] w-full rounded-xl py-2 pl-9 pr-3.5 text-sm outline-none focus:border-[#0284C7]"
-                                />
-                              </div>
-
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <motion.button
-                                  type="button"
-                                  whileTap={{ scale: 0.97 }}
-                                  onClick={() => void loadBatchForVerify(verifyInputId)}
-                                  disabled={
-                                    verifyLoading || !configured || !verifyInputId.trim()
-                                  }
-                                  className="y2k-btn-silver inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
-                                >
-                                  {verifyLoading ? (
-                                    <Loader2 className="h-4 w-4 animate-spin text-[#0284C7]" />
-                                  ) : (
-                                    <Search className="h-4 w-4 text-[#0284C7]" />
-                                  )}
-                                  Verify
-                                </motion.button>
-                                <motion.button
-                                  type="button"
-                                  whileTap={{ scale: 0.97 }}
-                                  onClick={() => void handleLogScan()}
-                                  disabled={
-                                    loggingScan || !configured || !verifyInputId.trim()
-                                  }
-                                  className="y2k-btn-primary inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-50"
-                                >
-                                  {loggingScan ? (
-                                    <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <ShieldCheck className="relative z-10 h-4 w-4" />
-                                  )}
-                                  <span className="relative z-10">Log Scan</span>
-                                </motion.button>
-                              </div>
-                            </div>
-                          </div>
-                        </section>
-                      </FloatingPane>
-
-                      {/* Offset Results / Timeline Window */}
-                      <FloatingPane
-                        delay={0.9}
-                        amplitude={5.5}
-                        duration={8}
-                        className="xl:col-span-7 xl:mt-4"
-                      >
-                        <section className="y2k-window overflow-hidden rounded-2xl">
-                          <OsTitleBar
-                            title="verification_report.win"
-                            meta={verifiedBatch ? verifiedBatch.batchId : "IDLE"}
-                            accent={
-                              verifiedBatch &&
-                              (verifiedBatch.counterfeitFlagged ||
-                                lastScanAlert ||
-                                verifiedBatch.stage === BatchStage.Recalled)
-                                ? "crimson"
-                                : verifiedBatch
-                                  ? "emerald"
-                                  : "blue"
-                            }
-                          />
-                          <div className="space-y-5 p-5">
-                            {!verifiedBatch ? (
-                              <div className="flex min-h-[360px] flex-col items-center justify-center gap-3 text-center">
-                                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-200/80 bg-gradient-to-b from-white to-blue-50 text-[#0284C7] shadow-sm">
-                                  <ShieldCheck className="h-7 w-7" />
-                                </div>
-                                <div>
-                                  <p className="text-sm font-bold text-[#0F172A]">
-                                    Ready to Verify on Sepolia
-                                  </p>
-                                  <p className="mt-1 max-w-xs text-xs text-[#334155]">
-                                    Launch <strong>Simulate QR Scan</strong> or click{" "}
-                                    <strong>Verify</strong> to inspect{" "}
-                                    <code className="font-mono font-semibold text-[#0284C7]">
-                                      PT-2026-0001
-                                    </code>
-                                    .
-                                  </p>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <AnimatePresence mode="wait">
-                                  {verifiedBatch.counterfeitFlagged || lastScanAlert ? (
-                                    <motion.div
-                                      key={`counterfeit-${verifiedBatch.batchId}`}
-                                      initial={{ opacity: 0, scale: 0.97, x: 0 }}
-                                      animate={{
-                                        opacity: 1,
-                                        scale: 1,
-                                        x: [0, -6, 6, -4, 4, 0],
-                                      }}
-                                      exit={{ opacity: 0, scale: 0.97 }}
-                                      transition={{
-                                        opacity: { duration: 0.22 },
-                                        scale: { duration: 0.22 },
-                                        x: { duration: 0.42, ease: "easeOut" },
-                                      }}
-                                      className="alert-crimson-pulse flex items-start gap-3 rounded-xl border border-rose-500 bg-rose-50/90 p-4 text-[#9F1239]"
-                                    >
-                                      <ShieldAlert className="mt-0.5 h-7 w-7 shrink-0 text-[#E11D48]" />
-                                      <div>
-                                        <p className="text-sm font-extrabold tracking-tight text-[#BE123C] sm:text-base">
-                                          COUNTERFEIT ALERT
-                                        </p>
-                                        <p className="mt-1 text-xs leading-relaxed text-rose-800">
-                                          Flagged after{" "}
-                                          <strong className="font-mono text-[#0F172A]">
-                                            {verifiedBatch.postDispenseScanCount}
-                                          </strong>{" "}
-                                          post-dispense scans. This QR code may be
-                                          cloned or attached to counterfeit packaging.
-                                        </p>
-                                      </div>
-                                    </motion.div>
-                                  ) : verifiedBatch.stage === BatchStage.Recalled ? (
-                                    <motion.div
-                                      key={`recalled-${verifiedBatch.batchId}`}
-                                      initial={{ opacity: 0, y: 8 }}
-                                      animate={{ opacity: 1, y: 0 }}
-                                      exit={{ opacity: 0 }}
-                                      className="flex items-start gap-3 rounded-xl border border-rose-400 bg-rose-50/90 p-4 text-[#9F1239]"
-                                    >
-                                      <Ban className="mt-0.5 h-6 w-6 shrink-0 text-[#E11D48]" />
-                                      <div>
-                                        <p className="text-sm font-extrabold text-[#BE123C]">
-                                          RECALLED BATCH — Do Not Use
-                                        </p>
-                                        <p className="mt-1 text-xs text-rose-800">
-                                          Recalled by regulator. Review the custody
-                                          timeline below.
-                                        </p>
-                                      </div>
-                                    </motion.div>
-                                  ) : (
-                                    <motion.div
-                                      key={`authentic-${verifiedBatch.batchId}`}
-                                      initial={{ opacity: 0, scale: 0.97, y: 8 }}
-                                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                                      exit={{ opacity: 0 }}
-                                      transition={SPRING_NAV}
-                                      className="flex items-start gap-3 rounded-xl border border-emerald-300 bg-emerald-50/90 p-4 text-[#065F46]"
-                                    >
-                                      <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-[#059669]" />
-                                      <div>
-                                        <p className="text-sm font-bold text-[#059669] sm:text-base">
-                                          Authentic Medicine Verified
-                                        </p>
-                                        <p className="mt-0.5 text-xs text-emerald-800">
-                                          {verifiedBatch.stage === BatchStage.Dispensed
-                                            ? `Dispensed · Post-dispense scans: ${verifiedBatch.postDispenseScanCount}/1 allowed.`
-                                            : `Active in ${STAGE_LABELS[verifiedBatch.stage]} stage with zero alerts.`}
-                                        </p>
-                                      </div>
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
-
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div>
-                                    <p className="font-mono text-xs font-semibold text-[#0284C7]">
-                                      {verifiedBatch.batchId}
-                                    </p>
-                                    <h3 className="text-xl font-bold text-[#0F172A]">
-                                      {verifiedBatch.drugName}
-                                    </h3>
-                                    <p className="text-xs text-[#334155]">
-                                      {verifiedBatch.manufacturerName}
-                                    </p>
-                                  </div>
-                                  <StageBadge stage={verifiedBatch.stage} />
-                                </div>
-
-                                <StageStepper stage={verifiedBatch.stage} />
-
-                                <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-300/65 bg-white/65 p-4 text-xs sm:grid-cols-4">
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Quantity
-                                    </p>
-                                    <p className="mt-1 font-mono text-sm font-bold text-[#0F172A]">
-                                      {verifiedBatch.quantity}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Expiry
-                                    </p>
-                                    <p className="mt-1 font-mono font-semibold text-[#0F172A]">
-                                      {formatDateOnly(verifiedBatch.expiryDate)}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Total Scans
-                                    </p>
-                                    <p className="mt-1 font-mono text-sm font-bold text-[#0F172A]">
-                                      {verifiedBatch.totalScans}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Post-Dispense
-                                    </p>
-                                    <p
-                                      className={`mt-1 font-mono text-sm font-bold ${
-                                        verifiedBatch.postDispenseScanCount > 1
-                                          ? "text-[#E11D48]"
-                                          : "text-[#059669]"
-                                      }`}
-                                    >
-                                      {verifiedBatch.postDispenseScanCount}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <div className="space-y-2.5">
-                                  <h4 className="flex items-center justify-between text-sm font-bold text-[#0F172A]">
-                                    <span>Custody Timeline</span>
-                                    <span className="font-mono text-xs text-[#64748B]">
-                                      {verifiedCustody.length} nodes
-                                    </span>
-                                  </h4>
-                                  <CustodyAccordion records={verifiedCustody} />
-                                </div>
-
-                                <div className="space-y-2.5">
-                                  <h4 className="flex items-center justify-between text-sm font-bold text-[#0F172A]">
-                                    <span>On-Chain Scan Log</span>
-                                    <span className="font-mono text-xs text-[#64748B]">
-                                      {verifiedScans.length} records
-                                    </span>
-                                  </h4>
-                                  {verifiedScans.length === 0 ? (
-                                    <p className="rounded-xl border border-dashed border-slate-300/80 bg-white/50 px-4 py-4 text-center text-xs text-[#64748B]">
-                                      No scans logged on-chain yet.
-                                    </p>
-                                  ) : (
-                                    <ul className="space-y-2">
-                                      {verifiedScans.map((scan, idx) => (
-                                        <li
-                                          key={`${scan.timestamp}-${idx}`}
-                                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-                                            scan.flaggedCounterfeit
-                                              ? "border-rose-300 bg-rose-50/85"
-                                              : "border-slate-300/70 bg-white/70"
-                                          }`}
-                                        >
-                                          <div className="space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                              <StageBadge stage={scan.stageAtScan} />
-                                              {scan.flaggedCounterfeit ? (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                                                  <AlertTriangle className="h-3 w-3" />
-                                                  ALERT
-                                                </span>
-                                              ) : null}
-                                            </div>
-                                            <p className="text-[11px] text-[#334155]">
-                                              {scan.location || "Unspecified"} ·{" "}
-                                              <span className="font-mono text-[#0F172A]">
-                                                {shortenAddress(scan.scanner)}
-                                              </span>
-                                            </p>
-                                          </div>
-                                          <span className="font-mono text-[11px] text-[#64748B]">
-                                            {formatTimestamp(scan.timestamp)}
-                                          </span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </section>
-                      </FloatingPane>
-                    </ViewTransition>
-                  ) : null}
-
-                  {/* TRANSFER CUSTODY */}
-                  {activeTab === "custody" &&
-                  (role === "ADMIN" || role === "SUPPLY_CHAIN") ? (
-                    <ViewTransition key="view-custody" className="space-y-5">
-                      <FloatingPane delay={0.2} amplitude={5} duration={6.6}>
-                        <section className="y2k-window overflow-hidden rounded-2xl">
-                          <OsTitleBar
-                            title="custody_lookup.exe"
-                            meta="LOGISTICS"
-                            accent="amber"
-                          />
-                          <div className="space-y-4 p-5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <h2 className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                                <Truck className="h-5 w-5 text-[#D97706]" />
-                                Locate Batch &amp; Transfer Custody
-                              </h2>
-                              <button
-                                type="button"
-                                onClick={() => void refreshRegistry()}
-                                disabled={loadingRegistry || !configured}
-                                className="y2k-btn-silver inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs font-semibold disabled:opacity-50"
-                              >
-                                <RefreshCw
-                                  className={`h-3.5 w-3.5 text-[#0284C7] ${loadingRegistry ? "animate-spin" : ""}`}
-                                />
-                                {batchIds.length}
-                              </button>
-                            </div>
-
-                            <form
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void loadBatchForCustody(custodyLookupId);
-                              }}
-                              className="flex flex-col gap-2.5 sm:flex-row"
-                            >
-                              <div className="relative flex-1">
-                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-                                <input
-                                  type="text"
-                                  value={custodyLookupId}
-                                  onChange={(e) => setCustodyLookupId(e.target.value)}
-                                  placeholder="PT-2026-0001"
-                                  className="y2k-input min-h-[44px] w-full rounded-xl py-2.5 pl-9 pr-3.5 font-mono text-sm outline-none focus:border-[#2563EB]"
-                                />
-                              </div>
-                              <motion.button
-                                type="submit"
-                                whileTap={{ scale: 0.97 }}
-                                disabled={
-                                  custodyLoading || !configured || !custodyLookupId.trim()
-                                }
-                                className="y2k-btn-primary inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
-                              >
-                                {custodyLoading ? (
-                                  <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Search className="relative z-10 h-4 w-4" />
-                                )}
-                                <span className="relative z-10">Load Batch</span>
-                              </motion.button>
-                            </form>
-
-                            {batchIds.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                  On-chain:
-                                </span>
-                                {batchIds.map((id) => (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => void loadBatchForCustody(id)}
-                                    className={`min-h-[32px] rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition ${
-                                      custodyBatch?.batchId === id
-                                        ? "bg-[#2563EB] text-white"
-                                        : "y2k-btn-silver text-[#334155]"
-                                    }`}
-                                  >
-                                    {id}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        </section>
-                      </FloatingPane>
-
-                      {custodyBatch ? (
-                        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                          <FloatingPane
-                            delay={0.6}
-                            amplitude={5.5}
-                            duration={7.3}
-                            className="xl:col-span-7"
-                          >
-                            <section className="y2k-window overflow-hidden rounded-2xl">
-                              <OsTitleBar
-                                title="handover_tx.win"
-                                meta={custodyBatch.batchId}
-                                accent="amber"
-                              />
-                              <div className="space-y-5 p-5">
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div>
-                                    <p className="font-mono text-xs font-semibold text-[#0284C7]">
-                                      {custodyBatch.batchId}
-                                    </p>
-                                    <h3 className="text-xl font-bold text-[#0F172A]">
-                                      {custodyBatch.drugName}
-                                    </h3>
-                                    <p className="mt-0.5 text-xs text-[#334155]">
-                                      {custodyBatch.manufacturerName} ·{" "}
-                                      <span className="font-mono">
-                                        {custodyBatch.quantity}
-                                      </span>{" "}
-                                      units · Exp{" "}
-                                      <span className="font-mono">
-                                        {formatDateOnly(custodyBatch.expiryDate)}
-                                      </span>
-                                    </p>
-                                  </div>
-                                  <StageBadge stage={custodyBatch.stage} />
-                                </div>
-
-                                <StageStepper stage={custodyBatch.stage} />
-
-                                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-300/65 bg-white/65 p-4 text-xs sm:grid-cols-2">
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Current Custodian
-                                    </p>
-                                    <p className="mt-1 font-mono font-semibold text-[#0F172A]">
-                                      {shortenAddress(custodyBatch.currentCustodian)}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      Lifecycle Rule
-                                    </p>
-                                    <p className="mt-1 font-medium text-[#334155]">
-                                      {STAGE_DESCRIPTIONS[custodyBatch.stage]}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {allowedStages.length > 0 ? (
-                                  <form
-                                    onSubmit={handleTransferCustody}
-                                    className="space-y-4 border-t border-slate-300/60 pt-5"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <h4 className="text-sm font-bold text-[#0F172A]">
-                                        Hand Over Custody
-                                      </h4>
-                                      {!relayerEnabled && wallet && !isCurrentCustodian ? (
-                                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-[#B45309] ring-1 ring-amber-300/80">
-                                          Connected wallet is not custodian
-                                        </span>
-                                      ) : null}
-                                    </div>
-
-                                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                                      <input
-                                        id="recipientAddr"
-                                        type="text"
-                                        value={recipientAddr}
-                                        onChange={(e) => setRecipientAddr(e.target.value)}
-                                        placeholder="0x Recipient wallet address"
-                                        className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-xs outline-none focus:border-[#2563EB]"
-                                        required
-                                      />
-                                      <select
-                                        id="nextStage"
-                                        value={nextStage}
-                                        onChange={(e) =>
-                                          setNextStage(Number(e.target.value) as BatchStage)
-                                        }
-                                        className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[#2563EB]"
-                                      >
-                                        {allowedStages.map((s) => (
-                                          <option key={s} value={s}>
-                                            {STAGE_LABELS[s]}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </div>
-
-                                    <input
-                                      id="transferNote"
-                                      type="text"
-                                      value={transferNote}
-                                      onChange={(e) => setTransferNote(e.target.value)}
-                                      placeholder="Handover note (e.g. Cold-chain verified 2–8°C)"
-                                      className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[#2563EB]"
-                                    />
-
-                                    <motion.button
-                                      type="submit"
-                                      whileTap={{ scale: 0.97 }}
-                                      disabled={transferring}
-                                      className="y2k-btn-primary inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50"
-                                    >
-                                      {transferring ? (
-                                        <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <ArrowRight className="relative z-10 h-4 w-4" />
-                                      )}
-                                      <span className="relative z-10">
-                                        Transfer to {STAGE_LABELS[nextStage]}
-                                      </span>
-                                    </motion.button>
-                                  </form>
-                                ) : (
-                                  <div className="rounded-xl border border-emerald-300 bg-emerald-50/90 px-4 py-3 text-xs font-medium text-[#065F46]">
-                                    <Lock className="mr-1.5 inline h-3.5 w-3.5 text-[#059669]" />
-                                    Custody locked:{" "}
-                                    <strong>{STAGE_LABELS[custodyBatch.stage]}</strong>{" "}
-                                    is a terminal stage and cannot be transferred further.
-                                  </div>
-                                )}
-                              </div>
-                            </section>
-                          </FloatingPane>
-
-                          <FloatingPane
-                            delay={1.0}
-                            amplitude={6}
-                            duration={7.8}
-                            className="xl:col-span-5"
-                          >
-                            <section className="y2k-window overflow-hidden rounded-2xl">
-                              <OsTitleBar
-                                title="timeline.log"
-                                meta={`${custodyRecords.length} NODES`}
-                                accent="blue"
-                              />
-                              <div className="p-5">
-                                <CustodyAccordion records={custodyRecords} />
-                              </div>
-                            </section>
-                          </FloatingPane>
-                        </div>
-                      ) : null}
-                    </ViewTransition>
-                  ) : null}
-
-                  {/* MANUFACTURE & ADMIN (RECALL ONLY) */}
-                  {activeTab === "manufacturer" && role === "ADMIN" ? (
-                    <ViewTransition
-                      key="view-manufacturer"
-                      className="grid grid-cols-1 gap-5 xl:grid-cols-12"
-                    >
-                      {/* Register New Batch Window */}
-                      <FloatingPane
-                        delay={0.25}
-                        amplitude={5.5}
-                        duration={6.7}
-                        className="xl:col-span-7"
-                      >
-                        <section className="y2k-window overflow-hidden rounded-2xl">
-                          <OsTitleBar
-                            title="batch_issuer.exe"
-                            meta="ADMIN"
-                            accent="blue"
-                          />
-                          <div className="space-y-4 p-5">
-                            <div>
-                              <h2 className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                                <PackageCheck className="h-5 w-5 text-[#2563EB]" />
-                                Register New Batch
-                              </h2>
-                              <p className="mt-1 text-xs text-[#334155]">
-                                {relayerEnabled
-                                  ? "Server relayer active — gasless registration."
-                                  : "Protected Admin route active — uses wallet fallback if relayer is unset."}
-                              </p>
-                            </div>
-
-                            <form onSubmit={handleRegisterBatch} className="space-y-4">
-                              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                  <label
-                                    htmlFor="batchId"
-                                    className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                  >
-                                    Batch ID
-                                  </label>
-                                  <input
-                                    id="batchId"
-                                    type="text"
-                                    value={newBatchId}
-                                    onChange={(e) => setNewBatchId(e.target.value)}
-                                    placeholder="PT-2026-0002"
-                                    className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#2563EB]"
-                                    required
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    htmlFor="drugName"
-                                    className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                  >
-                                    Drug Name
-                                  </label>
-                                  <input
-                                    id="drugName"
-                                    type="text"
-                                    value={drugName}
-                                    onChange={(e) => setDrugName(e.target.value)}
-                                    placeholder="Amoxicillin 500mg"
-                                    className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[#2563EB]"
-                                    required
-                                  />
-                                </div>
-                              </div>
-
-                              <div>
-                                <label
-                                  htmlFor="manufacturerName"
-                                  className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Manufacturer Name
-                                </label>
-                                <input
-                                  id="manufacturerName"
-                                  type="text"
-                                  value={manufacturerName}
-                                  onChange={(e) => setManufacturerName(e.target.value)}
-                                  placeholder="Apex Pharma Labs"
-                                  className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[#2563EB]"
-                                  required
-                                />
-                              </div>
-
-                              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                  <label
-                                    htmlFor="quantity"
-                                    className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                  >
-                                    Quantity (units)
-                                  </label>
-                                  <input
-                                    id="quantity"
-                                    type="number"
-                                    min={1}
-                                    step={1}
-                                    value={quantity}
-                                    onChange={(e) => setQuantity(e.target.value)}
-                                    className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#2563EB]"
-                                    required
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    htmlFor="expiryDate"
-                                    className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                  >
-                                    Expiration Date
-                                  </label>
-                                  <input
-                                    id="expiryDate"
-                                    type="date"
-                                    value={expiryDate}
-                                    onChange={(e) => setExpiryDate(e.target.value)}
-                                    className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#2563EB]"
-                                    required
-                                  />
-                                </div>
-                              </div>
-
-                              <motion.button
-                                type="submit"
-                                whileTap={{ scale: 0.97 }}
-                                disabled={registering || !configured}
-                                className="y2k-btn-primary inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50"
-                              >
-                                {registering ? (
-                                  <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                                ) : (
-                                  <PackageCheck className="relative z-10 h-4 w-4" />
-                                )}
-                                <span className="relative z-10">
-                                  Register Batch on Sepolia
-                                </span>
-                              </motion.button>
-                            </form>
-                          </div>
-                        </section>
-                      </FloatingPane>
-
-                      {/* QR Label Generator Window */}
-                      <FloatingPane
-                        delay={0.85}
-                        amplitude={6}
-                        duration={7.5}
-                        className="xl:col-span-5"
-                      >
-                        <section className="y2k-window overflow-hidden rounded-2xl">
-                          <OsTitleBar
-                            title="qr_encoder.dll"
-                            meta="PNG"
-                            accent="aqua"
-                          />
-                          <div className="space-y-4 p-5">
-                            <h2 className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                              <QrCode className="h-5 w-5 text-[#0891B2]" />
-                              Batch QR Label
-                            </h2>
-
-                            <input
-                              id="qrBatchInput"
-                              type="text"
-                              value={qrBatchId}
-                              onChange={(e) => setQrBatchId(e.target.value)}
-                              placeholder="PT-2026-0001"
-                              className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#0284C7]"
-                            />
-
-                            {batchIds.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {batchIds.slice(-6).map((id) => (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => setQrBatchId(id)}
-                                    className={`min-h-[32px] rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
-                                      qrBatchId === id
-                                        ? "bg-[#2563EB] text-white"
-                                        : "y2k-btn-silver text-[#334155]"
-                                    }`}
-                                  >
-                                    {id}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : null}
-
-                            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300/80 bg-white/60 p-4">
-                              {qrPayload ? (
-                                <>
-                                  <div
-                                    ref={qrCanvasWrapperRef}
-                                    className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
-                                  >
-                                    <QRCodeCanvas
-                                      value={qrPayload}
-                                      size={164}
-                                      level="M"
-                                      marginSize={2}
-                                    />
-                                  </div>
-                                  <p className="mt-2.5 font-mono text-xs font-semibold text-[#0284C7]">
-                                    {qrBatchId.trim()}
-                                  </p>
-                                  <div className="mt-3 flex w-full gap-2">
-                                    <motion.button
-                                      type="button"
-                                      whileTap={{ scale: 0.97 }}
-                                      onClick={handleDownloadQrPng}
-                                      className="y2k-btn-primary inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
-                                    >
-                                      <Download className="relative z-10 h-3.5 w-3.5" />
-                                      <span className="relative z-10">PNG</span>
-                                    </motion.button>
-                                    <motion.button
-                                      type="button"
-                                      whileTap={{ scale: 0.97 }}
-                                      onClick={() => void handleCopyBatchId()}
-                                      className="y2k-btn-silver inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
-                                    >
-                                      {copiedQr ? (
-                                        <ClipboardCheck className="h-3.5 w-3.5 text-[#059669]" />
-                                      ) : (
-                                        <Copy className="h-3.5 w-3.5" />
-                                      )}
-                                      {copiedQr ? "Copied" : "Copy"}
-                                    </motion.button>
-                                  </div>
-                                </>
-                              ) : (
-                                <p className="py-6 text-center text-xs text-[#64748B]">
-                                  Enter a Batch ID to preview its QR code.
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </section>
-                      </FloatingPane>
-
-                      {/* Regulator On-Chain Administration — RECALL BATCH ONLY */}
-                      <FloatingPane
-                        delay={1.25}
-                        amplitude={4.5}
-                        duration={7.9}
-                        className="xl:col-span-12"
-                      >
-                        <section className="y2k-window overflow-hidden rounded-2xl border-l-4 border-l-[#E11D48]">
-                          <OsTitleBar
-                            title="regulator_recall.sys"
-                            meta="RECALL ONLY"
-                            accent="crimson"
-                          />
-                          <div className="space-y-4 p-5">
-                            <div>
-                              <h2 className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                                <ShieldAlert className="h-5 w-5 text-[#E11D48]" />
-                                Regulator On-Chain Administration
-                              </h2>
-                              <p className="mt-1 text-xs text-[#334155]">
-                                Issue an emergency on-chain batch recall via the protected Admin backend.
-                              </p>
-                            </div>
-
-                            <form
-                              onSubmit={handleRecallBatch}
-                              className="grid grid-cols-1 items-end gap-3 md:grid-cols-12"
-                            >
-                              <div className="md:col-span-4">
-                                <label
-                                  htmlFor="recallBatchId"
-                                  className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Batch ID
-                                </label>
-                                <input
-                                  id="recallBatchId"
-                                  type="text"
-                                  value={recallBatchId}
-                                  onChange={(e) => setRecallBatchId(e.target.value)}
-                                  placeholder="PT-2026-0001"
-                                  className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-sm outline-none focus:border-[#E11D48]"
-                                  required
-                                />
-                              </div>
-                              <div className="md:col-span-5">
-                                <label
-                                  htmlFor="recallReason"
-                                  className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Recall Reason
-                                </label>
-                                <input
-                                  id="recallReason"
-                                  type="text"
-                                  value={recallReason}
-                                  onChange={(e) => setRecallReason(e.target.value)}
-                                  placeholder="Packaging integrity issue or safety advisory"
-                                  className="y2k-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[#E11D48]"
-                                />
-                              </div>
-                              <div className="md:col-span-3">
-                                <motion.button
-                                  type="submit"
-                                  whileTap={{ scale: 0.97 }}
-                                  disabled={recalling || !configured}
-                                  className="y2k-btn-crimson inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50"
-                                >
-                                  {recalling ? (
-                                    <Loader2 className="relative z-10 h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <Ban className="relative z-10 h-4 w-4" />
-                                  )}
-                                  <span className="relative z-10">
-                                    {recalling ? "Recalling..." : "Issue Recall"}
-                                  </span>
-                                </motion.button>
-                              </div>
-                            </form>
-                          </div>
-                        </section>
-                      </FloatingPane>
-                    </ViewTransition>
-                  ) : null}
-                </AnimatePresence>
-              </div>
-            </div>
-
-            {/* Scroll-Scrubbed OS Architecture Window */}
-            <ScrollShowcase />
-          </main>
-
-          {/* Sticky Thumb-Friendly Mobile Bottom Dock */}
-          <nav
-            aria-label="Mobile navigation"
-            className="y2k-dock fixed inset-x-2 bottom-2 z-30 rounded-2xl px-2.5 pt-2 safe-pb sm:hidden"
-          >
-            <div className="mx-auto flex max-w-md items-center justify-around gap-1.5">
-              {visibleTabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`relative flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
-                      isActive ? "text-white" : "text-[#334155]"
-                    }`}
-                  >
-                    {isActive ? (
-                      <motion.span
-                        layoutId="navPillMobile"
-                        transition={SPRING_NAV}
-                        className="absolute inset-0 rounded-xl border border-blue-700/50 bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#0891b2] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]"
-                      />
-                    ) : null}
-                    <span className="relative z-10 flex flex-col items-center gap-0.5">
-                      <Icon className="h-4 w-4" />
-                      <span>{tab.mobileLabel}</span>
                     </span>
                   </button>
                 );
@@ -2479,21 +1310,917 @@ export default function PharmaTracePage() {
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(true)}
-                  className="flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold text-[#334155] active:bg-white/60"
+                  className="font-hud inline-flex min-h-[38px] shrink-0 items-center gap-1.5 px-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8] transition hover:bg-white/[0.06] hover:text-[#7DD3FC]"
                 >
-                  <KeyRound className="h-4 w-4 text-[#0284C7]" />
-                  <span>Access</span>
+                  <Lock className="h-3 w-3" />
+                  {role === "VERIFIER" ? "UNLOCK ROLES" : "ADMIN"}
                 </button>
               ) : null}
-            </div>
-          </nav>
+            </nav>
+          </header>
 
-          <PasscodeModal
-            open={authModalOpen}
-            onClose={() => setAuthModalOpen(false)}
-            onSuccess={handleAuthSuccess}
-          />
+          <main className="mt-4 space-y-4">
+            {/* Wrong Chain Notice */}
+            {isWrongChain ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#FBBF24]/55 bg-[#78350F]/45 px-4 py-2.5 text-xs text-[#FEF3C7]">
+                <span>
+                  Connected wallet is on the wrong network. Switch to{" "}
+                  <strong>{TARGET_CHAIN_NAME}</strong> ({TARGET_CHAIN_ID}).
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSwitchChain}
+                  className="hud-btn-chrome font-hud min-h-[34px] rounded-[2px] px-3 text-[11px] font-bold uppercase tracking-wider"
+                >
+                  SWITCH NETWORK
+                </button>
+              </div>
+            ) : null}
+
+            <NoticeBanner banner={banner} onDismiss={() => setBanner(null)} />
+
+            {/* ═══ TIER 2: HERO VIEWPORT BAND (ZERO-GRAVITY FLOATING PANE) ═══ */}
+            <FloatingPane delay={0} amplitude={5} duration={7}>
+              <section className="hud-panel rounded-[2px]">
+                <OsTitleBar
+                  title={`<< PHARMATRACE.V3 // ${
+                    activeTab === "verify"
+                      ? "VERIFY.SCAN"
+                      : activeTab === "custody"
+                        ? "CUSTODY.TRANSFER"
+                        : "MANUFACTURE.ADMIN"
+                  }`}
+                  meta={`CHAIN ${TARGET_CHAIN_ID}`}
+                  accent={
+                    activeTab === "verify"
+                      ? "emerald"
+                      : activeTab === "custody"
+                        ? "amber"
+                        : "ice"
+                  }
+                />
+
+                <div className="hud-scanlines p-4 sm:p-6">
+                  <AnimatePresence mode="wait">
+                    {/* VERIFY & SCAN */}
+                    {activeTab === "verify" ? (
+                      <ViewTransition
+                        key="hud-verify"
+                        className="grid grid-cols-1 gap-5 lg:grid-cols-12"
+                      >
+                        {/* Left: Optical Scanner & Controls */}
+                        <div className="space-y-3.5 lg:col-span-5">
+                          <div className="flex items-center justify-between gap-2 border-b border-slate-600/45 pb-2">
+                            <h1 className="font-hud text-lg font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
+                              OPTICAL.VERIFICATION
+                            </h1>
+                            <button
+                              type="button"
+                              onClick={() => setVerifyInputId("PT-2026-0001")}
+                              className="border border-slate-500/60 bg-slate-900/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7DD3FC] transition hover:border-[#7DD3FC]"
+                            >
+                              PT-2026-0001
+                            </button>
+                          </div>
+
+                          <QrLaserScan
+                            scanning={simulatingScan}
+                            batchId={verifyInputId || "PT-2026-0001"}
+                          />
+
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => void handleSimulateScan()}
+                            disabled={simulatingScan || !configured}
+                            className="hud-btn-ice font-hud inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[2px] px-4 text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-50"
+                          >
+                            {simulatingScan ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <ScanLine className="h-4 w-4" />
+                            )}
+                            {simulatingScan
+                              ? "SCANNING SEPOLIA..."
+                              : "SIMULATE QR SCAN"}
+                          </motion.button>
+
+                          <QrScannerPanel onDecoded={handleQrDecoded} />
+
+                          <div className="space-y-2.5 border-t border-slate-600/45 pt-3.5">
+                            <input
+                              id="verifyBatchId"
+                              type="text"
+                              value={verifyInputId}
+                              onChange={(e) => setVerifyInputId(e.target.value)}
+                              placeholder="PT-2026-0001"
+                              className="hud-input min-h-[42px] w-full rounded-[2px] px-3 font-mono text-sm outline-none focus:border-[#7DD3FC]"
+                            />
+                            <div className="relative">
+                              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                              <input
+                                id="scanLocation"
+                                type="text"
+                                value={scanLocation}
+                                onChange={(e) => setScanLocation(e.target.value)}
+                                placeholder="Scan location (optional)"
+                                className="hud-input min-h-[42px] w-full rounded-[2px] pl-9 pr-3 text-xs outline-none focus:border-[#7DD3FC]"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.97 }}
+                                onClick={() => void loadBatchForVerify(verifyInputId)}
+                                disabled={
+                                  verifyLoading || !configured || !verifyInputId.trim()
+                                }
+                                className="hud-btn-chrome font-hud inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[2px] px-3 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                              >
+                                {verifyLoading ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Search className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                                )}
+                                VERIFY
+                              </motion.button>
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.97 }}
+                                onClick={() => void handleLogScan()}
+                                disabled={
+                                  loggingScan || !configured || !verifyInputId.trim()
+                                }
+                                className="hud-btn-emerald font-hud inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[2px] px-3 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                              >
+                                {loggingScan ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                )}
+                                LOG SCAN
+                              </motion.button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right: Live Verification Readout & Timeline */}
+                        <div className="hud-subpanel space-y-4 rounded-[2px] p-4 sm:p-5 lg:col-span-7">
+                          <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
+                            <span className="font-hud text-xs font-bold uppercase tracking-[0.14em] text-[#CBD5E1]">
+                              VERIFICATION.READOUT
+                            </span>
+                            <span className="font-mono text-[10px] text-[#94A3B8]">
+                              {verifiedBatch ? verifiedBatch.batchId : "AWAITING.INPUT"}
+                            </span>
+                          </div>
+
+                          {!verifiedBatch ? (
+                            <div className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-center">
+                              <div className="flex h-12 w-12 items-center justify-center rounded-[2px] border border-slate-600/60 bg-slate-900/70 text-[#7DD3FC]">
+                                <ShieldCheck className="h-6 w-6" />
+                              </div>
+                              <div>
+                                <p className="font-hud text-base font-bold uppercase tracking-wider text-[#F8FAFC]">
+                                  SYSTEM.READY // SEPOLIA
+                                </p>
+                                <p className="mt-1 max-w-xs text-xs text-[#94A3B8]">
+                                  Execute <strong>SIMULATE QR SCAN</strong> or{" "}
+                                  <strong>VERIFY</strong> to inspect{" "}
+                                  <code className="font-mono text-[#7DD3FC]">
+                                    PT-2026-0001
+                                  </code>
+                                  .
+                                </p>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <AnimatePresence mode="wait">
+                                {verifiedBatch.counterfeitFlagged || lastScanAlert ? (
+                                  <motion.div
+                                    key={`counterfeit-${verifiedBatch.batchId}`}
+                                    initial={{ opacity: 0, x: 0 }}
+                                    animate={{
+                                      opacity: 1,
+                                      x: [0, -6, 6, -4, 4, 0],
+                                    }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{
+                                      opacity: { duration: 0.2 },
+                                      x: { duration: 0.42, ease: "easeOut" },
+                                    }}
+                                    className="alert-red-pulse flex items-start gap-3 rounded-[2px] border border-[#F87171] bg-[#7F1D1D]/45 p-3.5 text-rose-100"
+                                  >
+                                    <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-[#F87171]" />
+                                    <div>
+                                      <p className="font-hud text-sm font-bold uppercase tracking-wider text-[#FCA5A5]">
+                                        COUNTERFEIT.ALERT // DUPLICATE SCAN
+                                      </p>
+                                      <p className="mt-0.5 text-xs text-rose-200/90">
+                                        Flagged after{" "}
+                                        <strong className="font-mono text-white">
+                                          {verifiedBatch.postDispenseScanCount}
+                                        </strong>{" "}
+                                        post-dispense scans. Possible cloned QR code.
+                                      </p>
+                                    </div>
+                                  </motion.div>
+                                ) : verifiedBatch.stage === BatchStage.Recalled ? (
+                                  <motion.div
+                                    key={`recalled-${verifiedBatch.batchId}`}
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    className="flex items-start gap-3 rounded-[2px] border border-[#F87171] bg-[#7F1D1D]/40 p-3.5 text-rose-100"
+                                  >
+                                    <Ban className="mt-0.5 h-5 w-5 shrink-0 text-[#F87171]" />
+                                    <div>
+                                      <p className="font-hud text-sm font-bold uppercase tracking-wider text-[#FCA5A5]">
+                                        RECALLED.BATCH // DO NOT USE
+                                      </p>
+                                      <p className="mt-0.5 text-xs text-rose-200/90">
+                                        Officially recalled by regulator.
+                                      </p>
+                                    </div>
+                                  </motion.div>
+                                ) : (
+                                  <motion.div
+                                    key={`authentic-${verifiedBatch.batchId}`}
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="flex items-start gap-3 rounded-[2px] border border-[#34D399]/60 bg-[#064E3B]/45 p-3.5 text-emerald-100"
+                                  >
+                                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#34D399]" />
+                                    <div>
+                                      <p className="font-hud text-sm font-bold uppercase tracking-wider text-[#6EE7B7]">
+                                        AUTHENTIC.MEDICINE.VERIFIED
+                                      </p>
+                                      <p className="mt-0.5 text-xs text-emerald-200/90">
+                                        {verifiedBatch.stage === BatchStage.Dispensed
+                                          ? `Dispensed · Post-dispense scans: ${verifiedBatch.postDispenseScanCount}/1 allowed.`
+                                          : `Active in ${STAGE_LABELS[verifiedBatch.stage]} stage.`}
+                                      </p>
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-mono text-xs text-[#7DD3FC]">
+                                    {verifiedBatch.batchId}
+                                  </p>
+                                  <h2 className="text-lg font-bold text-[#F8FAFC]">
+                                    {verifiedBatch.drugName}
+                                  </h2>
+                                  <p className="text-xs text-[#94A3B8]">
+                                    {verifiedBatch.manufacturerName}
+                                  </p>
+                                </div>
+                                <StageBadge stage={verifiedBatch.stage} />
+                              </div>
+
+                              <StageStepper stage={verifiedBatch.stage} />
+
+                              <div className="grid grid-cols-2 gap-2 border border-slate-700/60 bg-slate-900/55 p-3 text-xs sm:grid-cols-4">
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    QTY
+                                  </p>
+                                  <p className="font-mono font-bold text-[#F8FAFC]">
+                                    {verifiedBatch.quantity}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    EXP
+                                  </p>
+                                  <p className="font-mono font-semibold text-[#F8FAFC]">
+                                    {formatDateOnly(verifiedBatch.expiryDate)}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    SCANS
+                                  </p>
+                                  <p className="font-mono font-bold text-[#F8FAFC]">
+                                    {verifiedBatch.totalScans}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    POST.DISP
+                                  </p>
+                                  <p
+                                    className={`font-mono font-bold ${
+                                      verifiedBatch.postDispenseScanCount > 1
+                                        ? "text-[#F87171]"
+                                        : "text-[#34D399]"
+                                    }`}
+                                  >
+                                    {verifiedBatch.postDispenseScanCount}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="space-y-2">
+                                <p className="font-hud text-xs font-bold uppercase tracking-wider text-[#CBD5E1]">
+                                  CUSTODY.TIMELINE ({verifiedCustody.length})
+                                </p>
+                                <CustodyAccordion records={verifiedCustody} />
+                              </div>
+
+                              {verifiedScans.length > 0 ? (
+                                <div className="space-y-2">
+                                  <p className="font-hud text-xs font-bold uppercase tracking-wider text-[#CBD5E1]">
+                                    SCAN.AUDIT.LOG ({verifiedScans.length})
+                                  </p>
+                                  <ul className="space-y-1.5">
+                                    {verifiedScans.map((scan, idx) => (
+                                      <li
+                                        key={`${scan.timestamp}-${idx}`}
+                                        className={`flex flex-wrap items-center justify-between gap-2 rounded-[2px] border px-3 py-2 text-xs ${
+                                          scan.flaggedCounterfeit
+                                            ? "border-[#F87171]/55 bg-[#7F1D1D]/30"
+                                            : "border-slate-700/60 bg-slate-900/50"
+                                        }`}
+                                      >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <StageBadge stage={scan.stageAtScan} />
+                                          <span className="text-[11px] text-[#CBD5E1]">
+                                            {scan.location || "Unspecified"}
+                                          </span>
+                                          {scan.flaggedCounterfeit ? (
+                                            <span className="bg-[#F87171] px-1.5 py-px font-mono text-[9px] font-bold text-[#450A0A]">
+                                              ALERT
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        <span className="font-mono text-[10px] text-[#94A3B8]">
+                                          {formatTimestamp(scan.timestamp)}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                      </ViewTransition>
+                    ) : null}
+
+                    {/* TRANSFER CUSTODY */}
+                    {activeTab === "custody" &&
+                    (role === "ADMIN" || role === "SUPPLY_CHAIN") ? (
+                      <ViewTransition key="hud-custody" className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-600/45 pb-2.5">
+                          <h1 className="font-hud text-lg font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
+                            TRANSFER.CUSTODY // LOGISTICS
+                          </h1>
+                          <button
+                            type="button"
+                            onClick={() => void refreshRegistry()}
+                            disabled={loadingRegistry || !configured}
+                            className="hud-btn-chrome font-hud inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] px-3 text-[11px] font-bold uppercase tracking-wider disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${loadingRegistry ? "animate-spin" : ""}`}
+                            />
+                            SYNC ({batchIds.length})
+                          </button>
+                        </div>
+
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void loadBatchForCustody(custodyLookupId);
+                          }}
+                          className="flex flex-col gap-2 sm:flex-row"
+                        >
+                          <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                            <input
+                              type="text"
+                              value={custodyLookupId}
+                              onChange={(e) => setCustodyLookupId(e.target.value)}
+                              placeholder="PT-2026-0001"
+                              className="hud-input min-h-[42px] w-full rounded-[2px] py-2 pl-9 pr-3 font-mono text-sm outline-none focus:border-[#FBBF24]"
+                            />
+                          </div>
+                          <motion.button
+                            type="submit"
+                            whileTap={{ scale: 0.97 }}
+                            disabled={
+                              custodyLoading || !configured || !custodyLookupId.trim()
+                            }
+                            className="hud-btn-ice font-hud inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[2px] px-5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                          >
+                            {custodyLoading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Search className="h-3.5 w-3.5" />
+                            )}
+                            LOAD.BATCH
+                          </motion.button>
+                        </form>
+
+                        {batchIds.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {batchIds.map((id) => (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => void loadBatchForCustody(id)}
+                                className={`min-h-[30px] rounded-[2px] border px-2.5 font-mono text-[10px] font-semibold transition ${
+                                  custodyBatch?.batchId === id
+                                    ? "border-[#FBBF24] bg-[#FBBF24] text-[#451A03]"
+                                    : "border-slate-600/60 bg-slate-900/55 text-[#CBD5E1] hover:border-slate-400"
+                                }`}
+                              >
+                                {id}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {custodyBatch ? (
+                          <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-12">
+                            <div className="hud-subpanel space-y-4 rounded-[2px] p-4 lg:col-span-7">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-mono text-xs text-[#FBBF24]">
+                                    {custodyBatch.batchId}
+                                  </p>
+                                  <h2 className="text-lg font-bold text-[#F8FAFC]">
+                                    {custodyBatch.drugName}
+                                  </h2>
+                                  <p className="text-xs text-[#94A3B8]">
+                                    {custodyBatch.manufacturerName} ·{" "}
+                                    <span className="font-mono">
+                                      {custodyBatch.quantity}
+                                    </span>{" "}
+                                    units
+                                  </p>
+                                </div>
+                                <StageBadge stage={custodyBatch.stage} />
+                              </div>
+
+                              <StageStepper stage={custodyBatch.stage} />
+
+                              <div className="grid grid-cols-1 gap-2 border border-slate-700/60 bg-slate-900/55 p-3 text-xs sm:grid-cols-2">
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    CURRENT.CUSTODIAN
+                                  </p>
+                                  <p className="font-mono font-semibold text-[#F8FAFC]">
+                                    {shortenAddress(custodyBatch.currentCustodian)}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="font-mono text-[9px] uppercase text-[#64748B]">
+                                    RULE
+                                  </p>
+                                  <p className="text-[#CBD5E1]">
+                                    {STAGE_DESCRIPTIONS[custodyBatch.stage]}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {allowedStages.length > 0 ? (
+                                <form
+                                  onSubmit={handleTransferCustody}
+                                  className="space-y-3 border-t border-slate-700/60 pt-3"
+                                >
+                                  {!relayerEnabled && wallet && !isCurrentCustodian ? (
+                                    <p className="border border-[#FBBF24]/50 bg-[#78350F]/35 px-2.5 py-1.5 font-mono text-[10px] text-[#FDE68A]">
+                                      WARN: connected wallet is not custodian
+                                    </p>
+                                  ) : null}
+                                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                    <input
+                                      type="text"
+                                      value={recipientAddr}
+                                      onChange={(e) => setRecipientAddr(e.target.value)}
+                                      placeholder="0x Recipient address"
+                                      className="hud-input min-h-[42px] w-full rounded-[2px] px-3 font-mono text-xs outline-none focus:border-[#FBBF24]"
+                                      required
+                                    />
+                                    <select
+                                      value={nextStage}
+                                      onChange={(e) =>
+                                        setNextStage(Number(e.target.value) as BatchStage)
+                                      }
+                                      className="hud-input min-h-[42px] w-full rounded-[2px] px-3 text-xs outline-none focus:border-[#FBBF24]"
+                                    >
+                                      {allowedStages.map((s) => (
+                                        <option
+                                          key={s}
+                                          value={s}
+                                          className="bg-[#0F172A]"
+                                        >
+                                          {STAGE_LABELS[s]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={transferNote}
+                                    onChange={(e) => setTransferNote(e.target.value)}
+                                    placeholder="Handover note (e.g. Cold-chain verified 2–8°C)"
+                                    className="hud-input min-h-[42px] w-full rounded-[2px] px-3 text-xs outline-none focus:border-[#FBBF24]"
+                                  />
+                                  <motion.button
+                                    type="submit"
+                                    whileTap={{ scale: 0.97 }}
+                                    disabled={transferring}
+                                    className="hud-btn-ice font-hud inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[2px] px-4 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                                  >
+                                    {transferring ? (
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                      <ArrowRight className="h-4 w-4" />
+                                    )}
+                                    TRANSFER → {STAGE_LABELS[nextStage]}
+                                  </motion.button>
+                                </form>
+                              ) : (
+                                <div className="border border-[#34D399]/50 bg-[#064E3B]/35 px-3 py-2.5 text-xs text-[#D1FAE5]">
+                                  <Lock className="mr-1.5 inline h-3.5 w-3.5 text-[#34D399]" />
+                                  Custody locked at{" "}
+                                  <strong>{STAGE_LABELS[custodyBatch.stage]}</strong>.
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="hud-subpanel space-y-3 rounded-[2px] p-4 lg:col-span-5">
+                              <p className="font-hud text-xs font-bold uppercase tracking-wider text-[#CBD5E1]">
+                                CUSTODY.TIMELINE ({custodyRecords.length})
+                              </p>
+                              <CustodyAccordion records={custodyRecords} />
+                            </div>
+                          </div>
+                        ) : null}
+                      </ViewTransition>
+                    ) : null}
+
+                    {/* MANUFACTURE & ADMIN (RECALL ONLY) */}
+                    {activeTab === "manufacturer" && role === "ADMIN" ? (
+                      <ViewTransition key="hud-admin" className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                          <div className="hud-subpanel space-y-4 rounded-[2px] p-4 lg:col-span-7">
+                            <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
+                              <h1 className="font-hud flex items-center gap-2 text-base font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
+                                <PackageCheck className="h-4 w-4 text-[#7DD3FC]" />
+                                REGISTER.NEW.BATCH
+                              </h1>
+                              <span className="font-mono text-[10px] text-[#7DD3FC]">
+                                {relayerEnabled ? "RELAY.ACTIVE" : "ADMIN"}
+                              </span>
+                            </div>
+
+                            <form onSubmit={handleRegisterBatch} className="space-y-3">
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <input
+                                  type="text"
+                                  value={newBatchId}
+                                  onChange={(e) => setNewBatchId(e.target.value)}
+                                  placeholder="Batch ID (PT-2026-0002)"
+                                  className="hud-input min-h-[42px] w-full rounded-[2px] px-3 font-mono text-sm outline-none focus:border-[#7DD3FC]"
+                                  required
+                                />
+                                <input
+                                  type="text"
+                                  value={drugName}
+                                  onChange={(e) => setDrugName(e.target.value)}
+                                  placeholder="Drug Name"
+                                  className="hud-input min-h-[42px] w-full rounded-[2px] px-3 text-sm outline-none focus:border-[#7DD3FC]"
+                                  required
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={manufacturerName}
+                                onChange={(e) => setManufacturerName(e.target.value)}
+                                placeholder="Manufacturer Name"
+                                className="hud-input min-h-[42px] w-full rounded-[2px] px-3 text-sm outline-none focus:border-[#7DD3FC]"
+                                required
+                              />
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  step={1}
+                                  value={quantity}
+                                  onChange={(e) => setQuantity(e.target.value)}
+                                  placeholder="Quantity"
+                                  className="hud-input min-h-[42px] w-full rounded-[2px] px-3 font-mono text-sm outline-none focus:border-[#7DD3FC]"
+                                  required
+                                />
+                                <input
+                                  type="date"
+                                  value={expiryDate}
+                                  onChange={(e) => setExpiryDate(e.target.value)}
+                                  className="hud-input min-h-[42px] w-full rounded-[2px] px-3 font-mono text-sm outline-none focus:border-[#7DD3FC]"
+                                  required
+                                />
+                              </div>
+                              <motion.button
+                                type="submit"
+                                whileTap={{ scale: 0.97 }}
+                                disabled={registering || !configured}
+                                className="hud-btn-ice font-hud inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[2px] px-4 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                              >
+                                {registering ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <PackageCheck className="h-4 w-4" />
+                                )}
+                                REGISTER ON SEPOLIA
+                              </motion.button>
+                            </form>
+                          </div>
+
+                          <div className="hud-subpanel space-y-3 rounded-[2px] p-4 lg:col-span-5">
+                            <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
+                              <h2 className="font-hud flex items-center gap-2 text-sm font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
+                                <QrCode className="h-4 w-4 text-[#7DD3FC]" />
+                                QR.ENCODER
+                              </h2>
+                              <span className="font-mono text-[10px] text-[#94A3B8]">
+                                PNG
+                              </span>
+                            </div>
+                            <input
+                              type="text"
+                              value={qrBatchId}
+                              onChange={(e) => setQrBatchId(e.target.value)}
+                              placeholder="PT-2026-0001"
+                              className="hud-input min-h-[40px] w-full rounded-[2px] px-3 font-mono text-xs outline-none focus:border-[#7DD3FC]"
+                            />
+                            <div className="flex flex-col items-center border border-slate-700/60 bg-slate-900/50 p-4">
+                              {qrPayload ? (
+                                <>
+                                  <div
+                                    ref={qrCanvasWrapperRef}
+                                    className="bg-white p-2.5"
+                                  >
+                                    <QRCodeCanvas
+                                      value={qrPayload}
+                                      size={148}
+                                      level="M"
+                                      marginSize={2}
+                                    />
+                                  </div>
+                                  <p className="mt-2 font-mono text-[11px] text-[#7DD3FC]">
+                                    {qrBatchId.trim()}
+                                  </p>
+                                  <div className="mt-2.5 flex w-full gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={handleDownloadQrPng}
+                                      className="hud-btn-ice font-hud inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-[2px] text-[11px] font-bold uppercase"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      PNG
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCopyBatchId()}
+                                      className="hud-btn-chrome font-hud inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-[2px] text-[11px] font-bold uppercase"
+                                    >
+                                      {copiedQr ? (
+                                        <ClipboardCheck className="h-3.5 w-3.5 text-[#34D399]" />
+                                      ) : (
+                                        <Copy className="h-3.5 w-3.5" />
+                                      )}
+                                      {copiedQr ? "OK" : "COPY"}
+                                    </button>
+                                  </div>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Regulator On-Chain Administration — RECALL ONLY */}
+                        <div className="hud-subpanel space-y-3 rounded-[2px] border-l-4 border-l-[#F87171] p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h2 className="font-hud flex items-center gap-2 text-sm font-bold uppercase tracking-[0.12em] text-[#FCA5A5]">
+                                <ShieldAlert className="h-4 w-4 text-[#F87171]" />
+                                REGULATOR.ADMIN // RECALL BATCH ONLY
+                              </h2>
+                              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                                Issue an emergency on-chain batch recall via the protected Admin backend.
+                              </p>
+                            </div>
+                          </div>
+
+                          <form
+                            onSubmit={handleRecallBatch}
+                            className="grid grid-cols-1 gap-2.5 md:grid-cols-12"
+                          >
+                            <input
+                              type="text"
+                              value={recallBatchId}
+                              onChange={(e) => setRecallBatchId(e.target.value)}
+                              placeholder="Batch ID (PT-2026-0001)"
+                              className="hud-input min-h-[42px] rounded-[2px] px-3 font-mono text-sm outline-none focus:border-[#F87171] md:col-span-4"
+                              required
+                            />
+                            <input
+                              type="text"
+                              value={recallReason}
+                              onChange={(e) => setRecallReason(e.target.value)}
+                              placeholder="Recall reason"
+                              className="hud-input min-h-[42px] rounded-[2px] px-3 text-sm outline-none focus:border-[#F87171] md:col-span-5"
+                            />
+                            <motion.button
+                              type="submit"
+                              whileTap={{ scale: 0.97 }}
+                              disabled={recalling || !configured}
+                              className="hud-btn-crimson font-hud inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[2px] px-4 text-xs font-bold uppercase tracking-wider disabled:opacity-50 md:col-span-3"
+                            >
+                              {recalling ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Ban className="h-4 w-4" />
+                              )}
+                              {recalling ? "RECALLING..." : "ISSUE RECALL"}
+                            </motion.button>
+                          </form>
+                        </div>
+                      </ViewTransition>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+
+                {/* Hero Sub-bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/70 bg-[#1B2636]/90 px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-[#94A3B8]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ArrowDown className="h-3 w-3 text-[#7DD3FC]" />
+                    SCROLL.EXTENDED.CONTENT
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <span className={`h-1.5 w-1.5 ${currentRoleMeta.dot}`} />
+                    MODE // {currentRoleMeta.label}
+                  </span>
+                </div>
+              </section>
+            </FloatingPane>
+
+            {/* ═══ TIER 3: 3-COLUMN LOWER MODULE DECK ═══ */}
+            <section
+              aria-label="Telemetry module deck"
+              className="grid grid-cols-1 gap-4 md:grid-cols-3"
+            >
+              {/* Column 1: INDEXED.BATCHES */}
+              <div className="hud-panel flex flex-col rounded-[2px]">
+                <OsTitleBar title="INDEXED.BATCHES" meta="RPC" accent="ice" />
+                <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                  <div className="flex items-start justify-between">
+                    <p className="font-mono text-4xl font-bold text-[#F8FAFC]">
+                      <AnimatedCounter value={deckIndexed} />
+                    </p>
+                    <Activity className="h-4 w-4 text-[#7DD3FC]" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-700/60 pt-2.5">
+                    <span className="text-[11px] text-[#94A3B8]">
+                      Sample on Sepolia
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("verify");
+                        setVerifyInputId("PT-2026-0001");
+                        void loadBatchForVerify("PT-2026-0001");
+                      }}
+                      className="hud-btn-chrome font-hud inline-flex min-h-[30px] items-center gap-1 rounded-[2px] px-2.5 text-[10px] font-bold uppercase tracking-wider"
+                    >
+                      PT-2026-0001 <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Column 2: INTEGRITY.STATUS */}
+              <div className="hud-panel flex flex-col rounded-[2px]">
+                <OsTitleBar
+                  title="INTEGRITY.STATUS"
+                  meta="LIVE"
+                  accent={deckIntegrity.accent}
+                />
+                <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                  <div className="flex items-start justify-between">
+                    <p className={`font-hud text-3xl font-bold uppercase tracking-wider ${deckIntegrity.color}`}>
+                      {deckIntegrity.label}
+                    </p>
+                    <ShieldCheck className="h-4 w-4 text-[#34D399]" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-700/60 pt-2.5">
+                    <span className="text-[11px] text-[#94A3B8]">
+                      {deckIntegrity.sub}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#CBD5E1]">
+                      {verifiedBatch ? `${verifiedBatch.totalScans} SCANS` : "READY"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Column 3: COUNTERFEITS.FLAGGED */}
+              <div className="hud-panel flex flex-col rounded-[2px]">
+                <OsTitleBar
+                  title="COUNTERFEITS.FLAGGED"
+                  meta="SEC"
+                  accent="crimson"
+                />
+                <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                  <div className="flex items-start justify-between">
+                    <p className="font-mono text-4xl font-bold text-[#F8FAFC]">
+                      <AnimatedCounter value={deckCounterfeits} />
+                    </p>
+                    <ShieldAlert className="h-4 w-4 text-[#F87171]" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-700/60 pt-2.5">
+                    <span className="text-[11px] text-[#94A3B8]">
+                      {deckCounterfeits > 0
+                        ? "Clone detected"
+                        : "Recall & alert guard"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        role === "ADMIN"
+                          ? setActiveTab("manufacturer")
+                          : setAuthModalOpen(true)
+                      }
+                      className="hud-btn-chrome font-hud inline-flex min-h-[30px] items-center gap-1 rounded-[2px] px-2.5 text-[10px] font-bold uppercase tracking-wider"
+                    >
+                      {role === "ADMIN" ? "RECALL" : "ACCESS"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Extended Architecture Section */}
+            <ScrollShowcase />
+          </main>
         </div>
+
+        {/* Sticky Mobile Bottom Gunmetal Dock */}
+        <nav
+          aria-label="Mobile HUD navigation"
+          className="hud-chrome-bar fixed inset-x-0 bottom-0 z-30 px-2 pt-1.5 safe-pb sm:hidden"
+        >
+          <div className="mx-auto flex max-w-md items-center justify-around gap-1">
+            {visibleTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`font-hud relative flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[2px] text-[10px] font-bold uppercase tracking-wider transition ${
+                    isActive ? "text-[#082F49]" : "text-[#E2E8F0]"
+                  }`}
+                >
+                  {isActive ? (
+                    <motion.span
+                      layoutId="navPillMobile"
+                      transition={SPRING_NAV}
+                      className="absolute inset-0 bg-gradient-to-b from-[#BAE6FD] via-[#7DD3FC] to-[#38BDF8]"
+                    />
+                  ) : null}
+                  <span className="relative z-10 flex flex-col items-center gap-0.5">
+                    <Icon className="h-4 w-4" />
+                    <span>{tab.mobileLabel}</span>
+                  </span>
+                </button>
+              );
+            })}
+            {role !== "ADMIN" ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="font-hud flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[2px] text-[10px] font-bold uppercase tracking-wider text-[#E2E8F0]"
+              >
+                <KeyRound className="h-4 w-4 text-[#7DD3FC]" />
+                <span>ACCESS</span>
+              </button>
+            ) : null}
+          </div>
+        </nav>
+
+        <PasscodeModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={handleAuthSuccess}
+        />
       </div>
     </MotionConfig>
   );

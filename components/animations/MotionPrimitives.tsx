@@ -21,33 +21,30 @@ export const SPRING_ACCORDION = {
   damping: 32,
 };
 
-const SPATIAL_EASE = [0.22, 1, 0.36, 1] as const;
+const HUD_EASE = [0.22, 1, 0.36, 1] as const;
 
 export const BLUR_VIEW_VARIANTS = {
   initial: {
     opacity: 0,
-    y: 18,
-    scale: 0.98,
-    filter: "blur(6px)",
+    y: 12,
+    filter: "blur(5px)",
   },
   animate: {
     opacity: 1,
     y: 0,
-    scale: 1,
     filter: "blur(0px)",
     transition: {
-      duration: 0.35,
-      ease: SPATIAL_EASE,
+      duration: 0.32,
+      ease: HUD_EASE,
     },
   },
   exit: {
     opacity: 0,
-    y: -14,
-    scale: 0.98,
-    filter: "blur(6px)",
+    y: -10,
+    filter: "blur(5px)",
     transition: {
-      duration: 0.24,
-      ease: SPATIAL_EASE,
+      duration: 0.2,
+      ease: HUD_EASE,
     },
   },
 };
@@ -73,39 +70,34 @@ export function ViewTransition({
 }
 
 /**
- * Glossy brushed-silver Y2K OS window title bar with chrome dots.
+ * Brushed gunmetal-slate 2Advanced v3 section chrome bar.
  */
 export function OsTitleBar({
   title,
   meta,
-  accent = "blue",
+  accent = "ice",
 }: {
   title: string;
   meta?: string;
-  accent?: "blue" | "aqua" | "emerald" | "amber" | "crimson";
+  accent?: "ice" | "emerald" | "amber" | "crimson";
 }) {
-  const dotColors: Record<typeof accent, string> = {
-    blue: "bg-gradient-to-b from-[#93c5fd] to-[#2563eb]",
-    aqua: "bg-gradient-to-b from-[#67e8f9] to-[#0891b2]",
-    emerald: "bg-gradient-to-b from-[#6ee7b7] to-[#059669]",
-    amber: "bg-gradient-to-b from-[#fde68a] to-[#d97706]",
-    crimson: "bg-gradient-to-b from-[#fda4af] to-[#e11d48]",
+  const pipColor: Record<typeof accent, string> = {
+    ice: "bg-[#7DD3FC]",
+    emerald: "bg-[#34D399]",
+    amber: "bg-[#FBBF24]",
+    crimson: "bg-[#F87171]",
   };
 
   return (
-    <div className="y2k-titlebar flex items-center justify-between gap-2 px-4 py-2">
-      <div className="flex items-center gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-          <span className={`chrome-dot ${dotColors[accent]}`} />
-          <span className="chrome-dot bg-gradient-to-b from-white to-slate-300" />
-          <span className="chrome-dot bg-gradient-to-b from-slate-200 to-slate-400" />
-        </div>
-        <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#334155]">
+    <div className="hud-chrome-bar flex items-center justify-between gap-2 px-3 py-1.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 ${pipColor[accent]}`} aria-hidden="true" />
+        <span className="font-hud truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-[#F8FAFC]">
           {title}
         </span>
       </div>
       {meta ? (
-        <span className="shrink-0 font-mono text-[10px] font-medium text-[#64748B]">
+        <span className="shrink-0 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-200/80">
           {meta}
         </span>
       ) : null}
@@ -114,15 +106,14 @@ export function OsTitleBar({
 }
 
 /**
- * Zero-gravity floating window wrapper.
- * Gently drifts vertically with a micro-tilt on staggered durations (5.5s–8s),
- * and smoothly settles back to y: 0, rotate: 0 on hover so forms stay rock-solid.
+ * Zero-gravity floating pane wrapper.
+ * Slow vertical drift (y: [0, -amplitude, 0]) settling smoothly to y: 0 on hover.
  */
 export function FloatingPane({
   children,
   delay = 0,
-  amplitude = 6,
-  duration = 6.8,
+  amplitude = 5,
+  duration = 7,
   className = "",
 }: {
   children: ReactNode;
@@ -135,25 +126,18 @@ export function FloatingPane({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(delay * 0.08, 0.35), duration: 0.42, ease: SPATIAL_EASE }}
+      transition={{ delay: Math.min(delay * 0.08, 0.3), duration: 0.35, ease: HUD_EASE }}
       onHoverStart={() => setHovered(true)}
       onHoverEnd={() => setHovered(false)}
       className={className}
     >
       <motion.div
-        animate={
-          hovered
-            ? { y: 0, rotate: 0 }
-            : {
-                y: [0, -amplitude, 0],
-                rotate: [-0.2, 0.2, -0.2],
-              }
-        }
+        animate={hovered ? { y: 0 } : { y: [0, -amplitude, 0] }}
         transition={
           hovered
-            ? { type: "spring", stiffness: 260, damping: 24 }
+            ? { type: "spring", stiffness: 280, damping: 24 }
             : {
                 duration,
                 delay,
@@ -169,33 +153,9 @@ export function FloatingPane({
   );
 }
 
-export function StaggerCard({
-  children,
-  index = 0,
-  className = "",
-}: {
-  children: ReactNode;
-  index?: number;
-  className?: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        delay: Math.min(index * 0.06, 0.3),
-        ...SPRING_CARD,
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 export function AnimatedCounter({
   value,
-  durationMs = 550,
+  durationMs = 500,
   className = "",
 }: {
   value: number;

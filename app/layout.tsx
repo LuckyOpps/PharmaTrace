@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Barlow_Condensed, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
+const barlowCondensed = Barlow_Condensed({
+  variable: "--font-hud",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+});
+
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
@@ -15,13 +21,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PharmaTrace — Retro-Futuristic Supply Verification OS",
+  title: "PHARMATRACE.V3 // Clinical Supply Verification",
   description:
     "Blockchain-backed pharmaceutical batch tracking, custody transfer, QR verification, and counterfeit detection on Ethereum Sepolia.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "PharmaTrace",
   },
   icons: {
@@ -39,16 +45,16 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#D2E1F4",
+  themeColor: "#1E293B",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${barlowCondensed.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#E8F0FA] text-[#0F172A] overflow-x-hidden selection:bg-[#0284C7]/20 selection:text-[#0F172A]">
+      <body className="min-h-full flex flex-col bg-[#1E293B] text-[#E2E8F0] overflow-x-hidden selection:bg-[#38BDF8]/30 selection:text-white">
         {children}
       </body>
     </html>
