@@ -214,19 +214,19 @@ const ROLE_META: Record<
   ADMIN: {
     label: "Admin",
     shortLabel: "Admin",
-    dot: "bg-slate-900",
-    pill: "bg-slate-100 text-slate-900 ring-1 ring-slate-300",
+    dot: "bg-[#3E6AE1]",
+    pill: "bg-[#3E6AE1]/[0.08] text-[#2845A8] ring-1 ring-[#3E6AE1]/25",
   },
   SUPPLY_CHAIN: {
     label: "Supply",
     shortLabel: "Supply",
-    dot: "bg-[#3E6AE1]",
-    pill: "bg-[#3E6AE1]/10 text-[#3459C7] ring-1 ring-[#3E6AE1]/25",
+    dot: "bg-amber-500",
+    pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
   },
   VERIFIER: {
     label: "Public",
     shortLabel: "Public",
-    dot: "bg-emerald-600",
+    dot: "bg-emerald-500",
     pill: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200",
   },
 };
@@ -1478,23 +1478,34 @@ export default function PharmaTracePage() {
           label: "Counterfeit",
           sub: "Duplicate scan detected",
           color: "text-rose-600",
+          rule: "border-t-2 border-t-rose-500",
         }
       : verifiedBatch.stage === BatchStage.Recalled
         ? {
             label: "Recalled",
             sub: "Locked by regulator",
             color: "text-rose-600",
+            rule: "border-t-2 border-t-rose-500",
           }
         : {
             label: "Verified",
             sub: `${verifiedCustody.length} custody hops`,
-            color: "text-emerald-700",
+            color: "text-emerald-600",
+            rule: "border-t-2 border-t-emerald-500",
           }
-    : {
-        label: "Ready",
-        sub: "Connected to Sepolia",
-        color: "text-[#3E6AE1]",
-      };
+    : configured
+      ? {
+          label: "Ready",
+          sub: "Connected to Sepolia",
+          color: "text-emerald-600",
+          rule: "border-t-2 border-t-emerald-500",
+        }
+      : {
+          label: "Standby",
+          sub: "Awaiting network",
+          color: "text-amber-600",
+          rule: "border-t-2 border-t-amber-500",
+        };
 
   const scrollToWorkspace = () => {
     setActiveTab("verify");
@@ -1552,7 +1563,7 @@ export default function PharmaTracePage() {
                       <motion.span
                         layoutId="navPill"
                         transition={SPRING_NAV}
-                        className="absolute inset-0 rounded-[4px] bg-slate-900"
+                        className="absolute inset-0 rounded-[4px] bg-gradient-to-r from-[#3E6AE1] to-indigo-600 shadow-[inset_0_-2px_0_rgba(255,255,255,0.28)]"
                       />
                     ) : null}
                     <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -1612,17 +1623,19 @@ export default function PharmaTracePage() {
         <div className="relative z-10 border-t border-slate-200 bg-[#F4F5F7] pb-16 text-slate-900">
           {/* Pinned / Floating Telemetry Summary Strip */}
           <div className="relative z-20 mx-auto -mt-10 max-w-6xl px-4 sm:px-6">
-            <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-[4px] border border-slate-200 bg-white shadow-[0_12px_40px_-14px_rgba(15,23,42,0.22)] md:grid-cols-12 md:divide-x md:divide-y-0">
-              <div className="flex flex-col justify-center px-5 py-4 md:col-span-2">
+            <div className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-[4px] border border-slate-200 bg-white shadow-[0_12px_40px_-14px_rgba(15,23,42,0.22)] md:grid-cols-12 md:divide-x md:divide-y-0">
+              <div className="flex flex-col justify-center border-t-2 border-t-[#3E6AE1] px-5 py-4 md:col-span-2">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Indexed Batches
                 </p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-slate-900">
+                <p className="mt-1 font-mono text-2xl font-semibold text-[#2845A8]">
                   <AnimatedCounter value={kpiIndexed} />
                 </p>
               </div>
 
-              <div className="flex flex-col justify-center px-5 py-4 md:col-span-3">
+              <div
+                className={`flex flex-col justify-center px-5 py-4 md:col-span-3 ${kpiIntegrity.rule}`}
+              >
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Integrity Status
                 </p>
@@ -1632,11 +1645,21 @@ export default function PharmaTracePage() {
                 <p className="text-[11px] text-slate-500">{kpiIntegrity.sub}</p>
               </div>
 
-              <div className="flex flex-col justify-center px-5 py-4 md:col-span-2">
+              <div
+                className={`flex flex-col justify-center border-t-2 px-5 py-4 md:col-span-2 ${
+                  kpiCounterfeits > 0
+                    ? "border-t-rose-500 bg-rose-50/45"
+                    : "border-t-slate-200"
+                }`}
+              >
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                   Counterfeits Flagged
                 </p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-slate-900">
+                <p
+                  className={`mt-1 font-mono text-2xl font-semibold ${
+                    kpiCounterfeits > 0 ? "text-rose-600" : "text-slate-400"
+                  }`}
+                >
                   <AnimatedCounter value={kpiCounterfeits} />
                 </p>
               </div>
@@ -1647,7 +1670,7 @@ export default function PharmaTracePage() {
                   scrollToWorkspace();
                   void loadBatchForVerify(verifyInputId || "PT-2026-0001");
                 }}
-                className="flex flex-col justify-center gap-2 px-5 py-4 md:col-span-5"
+                className="flex flex-col justify-center gap-2 border-t-2 border-t-slate-200 px-5 py-4 md:col-span-5"
               >
                 <label
                   htmlFor="telemetryBatchInput"
@@ -1667,7 +1690,7 @@ export default function PharmaTracePage() {
                   <button
                     type="submit"
                     disabled={verifyLoading || !configured}
-                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-[4px] bg-[#3E6AE1] px-4 text-xs font-medium text-white transition hover:bg-[#3459C7] disabled:opacity-50"
+                    className="btn-sheen inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-[4px] bg-[#3E6AE1] px-4 text-xs font-medium text-white shadow-sm transition hover:bg-[#3459C7] disabled:opacity-50"
                   >
                     <Search className="h-3.5 w-3.5" />
                     Verify
@@ -1705,7 +1728,7 @@ export default function PharmaTracePage() {
                       <motion.span
                         layoutId="navPillTablet"
                         transition={SPRING_NAV}
-                        className="absolute inset-0 rounded-[4px] bg-slate-900"
+                        className="absolute inset-0 rounded-[4px] bg-gradient-to-r from-[#3E6AE1] to-indigo-600 shadow-[inset_0_-2px_0_rgba(255,255,255,0.28)]"
                       />
                     ) : null}
                     <span className="relative z-10 inline-flex items-center gap-2">
@@ -2662,7 +2685,7 @@ export default function PharmaTracePage() {
                     <motion.span
                       layoutId="navPillMobile"
                       transition={SPRING_NAV}
-                      className="absolute inset-0 rounded-[4px] bg-slate-900"
+                      className="absolute inset-0 rounded-[4px] bg-gradient-to-r from-[#3E6AE1] to-indigo-600"
                     />
                   ) : null}
                   <span className="relative z-10 flex flex-col items-center gap-0.5">

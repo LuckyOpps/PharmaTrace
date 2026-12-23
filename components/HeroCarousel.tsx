@@ -107,6 +107,21 @@ export function HeroCarousel({
         className="pointer-events-none absolute inset-0 transition-all duration-700"
         style={{ background: current.scrim }}
       />
+
+      {/* Soft slow-drifting aurora washes (low opacity 0.10–0.18) */}
+      <div
+        aria-hidden="true"
+        className="aurora-drift-a pointer-events-none absolute -left-24 -top-20 h-[440px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(79,70,229,0.18)_0%,rgba(139,92,246,0.11)_45%,transparent_72%)] blur-2xl"
+      />
+      <div
+        aria-hidden="true"
+        className="aurora-drift-b pointer-events-none absolute -right-20 top-10 h-[420px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(6,182,212,0.16)_0%,rgba(94,234,212,0.08)_48%,transparent_72%)] blur-2xl"
+      />
+      <div
+        aria-hidden="true"
+        className="aurora-drift-c pointer-events-none absolute -bottom-24 left-1/3 h-[340px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(244,63,94,0.10)_0%,rgba(245,158,11,0.10)_42%,rgba(139,92,246,0.08)_64%,transparent_78%)] blur-2xl"
+      />
+
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0B1020]/70 to-transparent"
@@ -126,8 +141,11 @@ export function HeroCarousel({
             transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col items-center"
           >
-            <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-sky-200/90">
-              {current.eyebrow}
+            <p className="mb-4 inline-flex items-center rounded-full bg-gradient-to-r from-cyan-400/50 via-indigo-400/50 to-emerald-400/50 p-[1px]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#0B1020]/70 px-3.5 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-cyan-100 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {current.eyebrow}
+              </span>
             </p>
             <h1 className="max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight text-white md:text-6xl">
               {current.headline}

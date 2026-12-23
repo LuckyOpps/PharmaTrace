@@ -102,12 +102,91 @@ body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+@keyframes auroraDriftA {
+  0%,
+  100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes auroraDriftB {
+  0%,
+  100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-5%, -3%, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes auroraDriftC {
+  0%,
+  100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(3%, -4%, 0) scale(1.1);
+    opacity: 0.96;
+  }
+}
+
+.aurora-drift-a {
+  animation: auroraDriftA 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-drift-b {
+  animation: auroraDriftB 22s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-drift-c {
+  animation: auroraDriftC 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Subtle diagonal sheen for primary #3E6AE1 Verify button */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(120%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .scan-laser,
-  .alert-rose-pulse {
+  .alert-rose-pulse,
+  .aurora-drift-a,
+  .aurora-drift-b,
+  .aurora-drift-c {
     animation: none;
   }
 }

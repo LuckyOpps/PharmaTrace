@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-type NodeTone = "cyan" | "sky" | "indigo" | "slate";
+type NodeTone = "cyan" | "periwinkle" | "mint" | "slate";
 
 interface Particle {
   x: number;
@@ -18,10 +18,10 @@ interface Particle {
 }
 
 const NODE_COLORS: Record<NodeTone, [number, number, number]> = {
-  cyan: [103, 232, 249],
-  sky: [56, 189, 248],
-  indigo: [129, 140, 248],
-  slate: [148, 163, 184],
+  cyan: [103, 232, 249], // ice-cyan
+  periwinkle: [165, 180, 252], // soft periwinkle
+  mint: [94, 234, 212], // mint-teal
+  slate: [148, 197, 224], // soft slate-ice
 };
 
 function createParticle(width: number, height: number, idx: number): Particle {
@@ -29,7 +29,7 @@ function createParticle(width: number, height: number, idx: number): Particle {
   const speed = 0.22 + Math.random() * 0.28;
   const baseVx = Math.cos(angle) * speed;
   const baseVy = Math.sin(angle) * speed;
-  const tones: NodeTone[] = ["cyan", "sky", "indigo", "slate"];
+  const tones: NodeTone[] = ["cyan", "periwinkle", "mint", "slate"];
   const tone = tones[idx % tones.length];
 
   return {
@@ -156,8 +156,9 @@ export function MolecularBg() {
           pointer.smoothY,
           glowRadius
         );
-        glow.addColorStop(0, "rgba(56, 189, 248, 0.14)");
-        glow.addColorStop(0.42, "rgba(99, 102, 241, 0.08)");
+        glow.addColorStop(0, "rgba(103, 232, 249, 0.14)");
+        glow.addColorStop(0.38, "rgba(165, 180, 252, 0.09)");
+        glow.addColorStop(0.7, "rgba(94, 234, 212, 0.04)");
         glow.addColorStop(1, "rgba(11, 16, 32, 0)");
         ctx.fillStyle = glow;
         ctx.fillRect(
@@ -244,15 +245,14 @@ export function MolecularBg() {
           }
 
           const alpha = Math.min(0.55, baseFade * 0.32 + boost);
-          const isCyan =
-            p.tone === "cyan" ||
-            q.tone === "cyan" ||
-            p.tone === "sky" ||
-            q.tone === "sky";
+          const hasMint = p.tone === "mint" || q.tone === "mint";
+          const hasCyan = p.tone === "cyan" || q.tone === "cyan";
 
-          ctx.strokeStyle = isCyan
-            ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
-            : `rgba(129, 140, 248, ${(alpha * 0.92).toFixed(3)})`;
+          ctx.strokeStyle = hasMint
+            ? `rgba(94, 234, 212, ${(alpha * 0.94).toFixed(3)})`
+            : hasCyan
+              ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
+              : `rgba(165, 180, 252, ${(alpha * 0.9).toFixed(3)})`;
           ctx.lineWidth = boost > 0.04 ? 1.15 : 0.85;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
