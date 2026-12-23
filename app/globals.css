@@ -1,65 +1,63 @@
 @import "tailwindcss";
 
 :root {
-  --bg-obsidian: #050810;
-  --accent-cyan: #00e5ff;
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-crimson: #f43f5e;
+  --bg-porcelain: #f4f6fa;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --brand-navy: #1e293b;
+  --brand-blue: #2563eb;
+  --verified-fg: #059669;
+  --verified-bg: #ecfdf5;
+  --alert-fg: #dc2626;
+  --alert-bg: #fef2f2;
 }
 
 @theme inline {
-  --color-background: var(--bg-obsidian);
-  --color-foreground: #f1f5f9;
+  --color-background: var(--bg-porcelain);
+  --color-foreground: var(--ink-primary);
   --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 html,
 body {
-  background-color: var(--bg-obsidian);
-  color: #f1f5f9;
+  background-color: var(--bg-porcelain);
+  color: var(--ink-primary);
   overflow-x: hidden;
 }
 
-/* Frosted-glass clinical surfaces */
-.glass-panel {
-  background-color: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.85);
-  transition: border-color 200ms ease, background-color 200ms ease;
+/* Pure frosted-white editorial floating cards */
+.porcelain-card {
+  background-color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    0 20px 50px -15px rgba(15, 23, 42, 0.12),
+    0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 
-.glass-panel-cyan:hover {
-  border-color: rgba(34, 211, 238, 0.3);
+.porcelain-card:hover {
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    0 24px 56px -16px rgba(15, 23, 42, 0.15),
+    0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
-.glass-panel-amber:hover {
-  border-color: rgba(245, 158, 11, 0.35);
+.porcelain-input {
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.glass-panel-emerald:hover {
-  border-color: rgba(16, 185, 129, 0.35);
+.porcelain-input::placeholder {
+  color: #94a3b8;
 }
 
-.glass-panel-crimson:hover {
-  border-color: rgba(244, 63, 94, 0.42);
-}
-
-.obsidian-input {
-  background-color: rgba(5, 8, 16, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f1f5f9;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-
-.obsidian-input::placeholder {
-  color: #64748b;
-}
-
-/* GPU-only scanner laser sweep */
+/* GPU-only scanner beam */
 @keyframes scanLaser {
   0%,
   100% {
@@ -80,17 +78,17 @@ body {
 @keyframes alertCrimsonPulse {
   0%,
   100% {
-    border-color: #f43f5e;
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.28);
+    border-color: rgba(220, 38, 38, 0.85);
+    box-shadow: 0 10px 28px -12px rgba(220, 38, 38, 0.25);
   }
   50% {
-    border-color: rgba(244, 63, 94, 0.55);
-    box-shadow: 0 0 28px 2px rgba(244, 63, 94, 0.32);
+    border-color: rgba(220, 38, 38, 0.42);
+    box-shadow: 0 14px 36px -12px rgba(220, 38, 38, 0.18);
   }
 }
 
 .alert-crimson-pulse {
-  animation: alertCrimsonPulse 1.9s ease-in-out infinite;
+  animation: alertCrimsonPulse 2.1s ease-in-out infinite;
 }
 
 .safe-pb {

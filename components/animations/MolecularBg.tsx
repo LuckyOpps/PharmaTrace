@@ -8,16 +8,13 @@ interface Particle {
   vx: number;
   vy: number;
   radius: number;
-  isCyan: boolean;
+  tone: "blue" | "teal" | "slate";
   alpha: number;
 }
 
 /**
- * Fixed <canvas> molecular constellation background rendered at z-0
- * so it is never buried behind an opaque html/body background.
- * Always drifts gently across the #050810 obsidian canvas with cyan (#00E5FF)
- * nodes (~45–55% opacity), connecting lines (~20–25% opacity), and a subtle
- * radial cyan cursor proximity glow.
+ * Soft porcelain (#F4F6FA) canvas with subtle ambient indigo/sky radial meshes
+ * and delicate drifting slate-blue/teal constellation nodes (z-0).
  */
 export function MolecularBg() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -25,7 +22,6 @@ export function MolecularBg() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -47,22 +43,21 @@ export function MolecularBg() {
     resize();
 
     const isSmall = width < 640;
-    const count = isSmall ? 34 : 62;
-    const linkDist = isSmall ? 120 : 160;
-    const mouseDist = 190;
+    const count = isSmall ? 30 : 56;
+    const linkDist = isSmall ? 115 : 158;
+    const mouseDist = 185;
 
     const particles: Particle[] = Array.from({ length: count }, (_, idx) => {
-      const isCyan = idx % 2 === 0;
+      const tone: Particle["tone"] =
+        idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "blue" : "slate";
       return {
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.36,
-        vy: (Math.random() - 0.5) * 0.36,
-        radius: isCyan ? Math.random() * 1.4 + 1.5 : Math.random() * 1.1 + 1.2,
-        isCyan,
-        alpha: isCyan
-          ? 0.45 + Math.random() * 0.12
-          : 0.34 + Math.random() * 0.14,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: (Math.random() - 0.5) * 0.28,
+        radius: tone === "slate" ? Math.random() * 1.1 + 1.3 : Math.random() * 1.3 + 1.6,
+        tone,
+        alpha: tone === "slate" ? 0.34 : 0.42,
       };
     });
 
@@ -87,7 +82,6 @@ export function MolecularBg() {
     const renderFrame = () => {
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle radial cyan glow following pointer proximity
       if (pointer.active) {
         const glow = ctx.createRadialGradient(
           pointer.x,
@@ -95,18 +89,17 @@ export function MolecularBg() {
           0,
           pointer.x,
           pointer.y,
-          220
+          210
         );
-        glow.addColorStop(0, "rgba(0, 229, 255, 0.11)");
-        glow.addColorStop(0.45, "rgba(0, 229, 255, 0.04)");
-        glow.addColorStop(1, "rgba(0, 229, 255, 0)");
+        glow.addColorStop(0, "rgba(37, 99, 235, 0.08)");
+        glow.addColorStop(0.5, "rgba(13, 148, 136, 0.04)");
+        glow.addColorStop(1, "rgba(37, 99, 235, 0)");
         ctx.fillStyle = glow;
-        ctx.fillRect(pointer.x - 220, pointer.y - 220, 440, 440);
+        ctx.fillRect(pointer.x - 210, pointer.y - 210, 420, 420);
       }
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-
         p.x += p.vx;
         p.y += p.vy;
 
@@ -118,13 +111,12 @@ export function MolecularBg() {
           const dy = pointer.y - p.y;
           const dist = Math.hypot(dx, dy);
           if (dist > 0 && dist < mouseDist) {
-            const pull = (1 - dist / mouseDist) * 0.018;
+            const pull = (1 - dist / mouseDist) * 0.014;
             p.x += dx * pull;
             p.y += dy * pull;
           }
         }
 
-        // Faint connecting lines (~20–25% opacity at close distance)
         for (let j = i + 1; j < particles.length; j++) {
           const q = particles[j];
           const dx = p.x - q.x;
@@ -132,11 +124,11 @@ export function MolecularBg() {
           const dist = Math.hypot(dx, dy);
           if (dist < linkDist) {
             const strength = 1 - dist / linkDist;
-            const alpha = strength * 0.25;
+            const alpha = strength * 0.18;
             ctx.strokeStyle =
-              p.isCyan || q.isCyan
-                ? `rgba(0, 229, 255, ${alpha.toFixed(3)})`
-                : `rgba(148, 163, 184, ${(alpha * 0.78).toFixed(3)})`;
+              p.tone === "teal" || q.tone === "teal"
+                ? `rgba(13, 148, 136, ${alpha.toFixed(3)})`
+                : `rgba(59, 130, 246, ${(alpha * 0.92).toFixed(3)})`;
             ctx.lineWidth = 0.9;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
@@ -145,14 +137,13 @@ export function MolecularBg() {
           }
         }
 
-        // Cursor proximity links
         if (pointer.active) {
           const mdx = p.x - pointer.x;
           const mdy = p.y - pointer.y;
           const mdist = Math.hypot(mdx, mdy);
           if (mdist < mouseDist) {
-            const alpha = (1 - mdist / mouseDist) * 0.34;
-            ctx.strokeStyle = `rgba(0, 229, 255, ${alpha.toFixed(3)})`;
+            const alpha = (1 - mdist / mouseDist) * 0.24;
+            ctx.strokeStyle = `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
@@ -161,17 +152,22 @@ export function MolecularBg() {
           }
         }
 
-        // Node halo for cyan dots + crisp core
-        if (p.isCyan) {
-          ctx.fillStyle = "rgba(0, 229, 255, 0.14)";
+        if (p.tone !== "slate") {
+          ctx.fillStyle =
+            p.tone === "teal"
+              ? "rgba(13, 148, 136, 0.12)"
+              : "rgba(37, 99, 235, 0.1)";
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * 2.4, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.radius * 2.3, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.fillStyle = p.isCyan
-          ? `rgba(0, 229, 255, ${p.alpha.toFixed(3)})`
-          : `rgba(148, 163, 184, ${p.alpha.toFixed(3)})`;
+        ctx.fillStyle =
+          p.tone === "teal"
+            ? `rgba(13, 148, 136, ${p.alpha})`
+            : p.tone === "blue"
+              ? `rgba(37, 99, 235, ${p.alpha})`
+              : `rgba(100, 116, 139, ${p.alpha})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -193,10 +189,10 @@ export function MolecularBg() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#050810]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#F4F6FA]"
     >
-      {/* Subtle clinical radial light pool */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_-5%,rgba(0,229,255,0.11),transparent_72%)]" />
+      {/* Subtle ambient indigo/sky radial meshes */}
+      <div className="absolute inset-0 bg-[radial-gradient(58%_48%_at_12%_10%,rgba(59,130,246,0.09),transparent_70%),radial-gradient(50%_44%_at_88%_16%,rgba(14,165,233,0.08),transparent_70%),radial-gradient(55%_42%_at_50%_95%,rgba(13,148,136,0.07),transparent_72%)]" />
       <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
   );

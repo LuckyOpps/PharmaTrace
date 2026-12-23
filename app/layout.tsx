@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "PharmaTrace",
   },
   icons: {
@@ -39,16 +39,16 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#050810",
+  themeColor: "#F4F6FA",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#050810] text-slate-100 overflow-x-hidden selection:bg-[#00E5FF]/25 selection:text-white">
+      <body className="min-h-full flex flex-col bg-[#F4F6FA] text-[#0F172A] overflow-x-hidden selection:bg-[#2563EB]/15 selection:text-[#0F172A]">
         {children}
       </body>
     </html>
