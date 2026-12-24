@@ -462,6 +462,46 @@ export async function readWalletRoles(address: string): Promise<{
     };
   }
 
+  // Prefer server-side API route so browser CORS / Brave Shields never block role reads
+  if (typeof window !== "undefined") {
+    try {
+      const res = await withTimeout(
+        fetch(`/api/roles?address=${encodeURIComponent(address)}`, {
+          cache: "no-store",
+        }),
+        RPC_TIMEOUT_MS * 2,
+        "Server role lookup"
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        isRegulator?: boolean;
+        isVerifiedManufacturer?: boolean;
+        regulatorAddress?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        return {
+          isRegulator: Boolean(data.isRegulator),
+          isVerifiedManufacturer: Boolean(data.isVerifiedManufacturer),
+          regulatorAddress: data.regulatorAddress ?? "",
+        };
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return {
+          isRegulator: false,
+          isVerifiedManufacturer: false,
+          regulatorAddress: "",
+          error: data.error || "Unable to verify wallet roles.",
+        };
+      }
+    } catch (err) {
+      console.warn(
+        "[PharmaTrace] Server roles route failed; falling back to direct Sepolia RPC:",
+        extractErrorMessage(err)
+      );
+    }
+  }
+
   try {
     return await withReadContract(
       "regulator/verifiedManufacturers",
@@ -667,10 +707,19 @@ export async function fetchInventoryRegistry(): Promise<{
       );
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
+        error?: string;
         count?: number;
         batchIds?: string[];
         items?: InventoryItem[];
       };
+      if (res.status === 401 || res.status === 403) {
+        throw new ContractReadError(
+          "contract",
+          data.error ||
+            "Access Restricted — Sign in with Supply or Admin passcode."
+        );
+      }
       if (res.ok && data.ok && Array.isArray(data.batchIds)) {
         return {
           count:
@@ -680,6 +729,13 @@ export async function fetchInventoryRegistry(): Promise<{
         };
       }
     } catch (err) {
+      // Never bypass server auth guard with direct browser RPC reads
+      if (
+        err instanceof ContractReadError &&
+        err.message.toLowerCase().includes("access restricted")
+      ) {
+        throw err;
+      }
       console.warn(
         "[PharmaTrace] Server inventory route failed; falling back to direct Sepolia RPC:",
         extractErrorMessage(err)

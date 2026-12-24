@@ -701,7 +701,7 @@ export default function PharmaTracePage() {
     ];
     if (role === "ADMIN") return all;
     if (role === "SUPPLY_CHAIN") return all.filter((t) => t.key !== "manufacturer");
-    return all.filter((t) => t.key === "verify" || t.key === "inventory");
+    return all.filter((t) => t.key === "verify");
   }, [role]);
 
   useEffect(() => {
@@ -756,6 +756,9 @@ export default function PharmaTracePage() {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
       setRole("VERIFIER");
+      setBatchIds([]);
+      setInventoryItems([]);
+      setInventoryError(null);
       setActiveTab("verify");
       setLoggingOut(false);
       setBanner({
@@ -767,7 +770,7 @@ export default function PharmaTracePage() {
   }, []);
 
   const refreshRegistry = useCallback(async () => {
-    if (!configured) return;
+    if (!configured || (role !== "ADMIN" && role !== "SUPPLY_CHAIN")) return;
     setLoadingRegistry(true);
     setInventoryError(null);
     try {
@@ -787,7 +790,21 @@ export default function PharmaTracePage() {
     } finally {
       setLoadingRegistry(false);
     }
-  }, [configured]);
+  }, [configured, role]);
+
+  // Only load protected inventory registry when authenticated as Supply or Admin
+  useEffect(() => {
+    if (!configured || (role !== "ADMIN" && role !== "SUPPLY_CHAIN")) return;
+    let cancelled = false;
+    const syncRegistry = async () => {
+      await Promise.resolve();
+      if (!cancelled) await refreshRegistry();
+    };
+    void syncRegistry();
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, role, refreshRegistry]);
 
   const syncWallet = useCallback(
     async (address: string): Promise<string | undefined> => {
@@ -840,7 +857,6 @@ export default function PharmaTracePage() {
     let cancelled = false;
 
     const init = async () => {
-      if (configured) await refreshRegistry();
       if (!ethereum) return;
       try {
         const accounts = (await ethereum.request({
@@ -1749,8 +1765,15 @@ export default function PharmaTracePage() {
                   Indexed Batches
                 </p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-[#2845A8]">
-                  <AnimatedCounter value={kpiIndexed} />
+                  {role === "ADMIN" || role === "SUPPLY_CHAIN" ? (
+                    <AnimatedCounter value={kpiIndexed} />
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
                 </p>
+                {role === "VERIFIER" ? (
+                  <p className="text-[11px] text-slate-400">Supply/Admin only</p>
+                ) : null}
               </div>
 
               <div
@@ -2399,36 +2422,58 @@ export default function PharmaTracePage() {
                 </ViewTransition>
               ) : null}
 
-              {/* INVENTORY */}
+              {/* INVENTORY (Restricted to Supply & Admin only) */}
               {activeTab === "inventory" ? (
-                <ViewTransition key="view-inventory" className="space-y-5">
-                  <InventoryPanel
-                    items={inventoryItems}
-                    batchIds={batchIds}
-                    recentScans={recentScans}
-                    createdBatches={createdBatches}
-                    loading={loadingRegistry}
-                    error={inventoryError}
-                    canTransfer={role === "ADMIN" || role === "SUPPLY_CHAIN"}
-                    onRefresh={() => void refreshRegistry()}
-                    onVerify={(id) => {
-                      setActiveTab("verify");
-                      setVerifyInputId(id);
-                      void loadBatchForVerify(id);
-                      const el = document.getElementById("workspace");
-                      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                    }}
-                    onTransfer={(id) => {
-                      setCustodyLookupId(id);
-                      if (role === "ADMIN" || role === "SUPPLY_CHAIN") {
+                role === "ADMIN" || role === "SUPPLY_CHAIN" ? (
+                  <ViewTransition key="view-inventory" className="space-y-5">
+                    <InventoryPanel
+                      items={inventoryItems}
+                      batchIds={batchIds}
+                      recentScans={recentScans}
+                      createdBatches={createdBatches}
+                      loading={loadingRegistry}
+                      error={inventoryError}
+                      canTransfer={true}
+                      onRefresh={() => void refreshRegistry()}
+                      onVerify={(id) => {
+                        setActiveTab("verify");
+                        setVerifyInputId(id);
+                        void loadBatchForVerify(id);
+                        const el = document.getElementById("workspace");
+                        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                      onTransfer={(id) => {
+                        setCustodyLookupId(id);
                         setActiveTab("custody");
                         void loadBatchForCustody(id);
-                      } else {
-                        setAuthModalOpen(true);
-                      }
-                    }}
-                  />
-                </ViewTransition>
+                      }}
+                    />
+                  </ViewTransition>
+                ) : (
+                  <ViewTransition key="view-inventory-restricted" className="space-y-5">
+                    <section className="card-editorial flex flex-col items-center justify-center gap-4 rounded-[4px] px-6 py-14 text-center">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-[4px] border border-amber-200 bg-amber-50 text-amber-700">
+                        <Lock className="h-5 w-5" />
+                      </div>
+                      <div className="max-w-md space-y-1.5">
+                        <h2 className="text-base font-semibold text-slate-900">
+                          Access Restricted
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                          Sign in with Supply or Admin passcode to view the Batch Inventory registry.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAuthModalOpen(true)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[4px] bg-[#3E6AE1] px-5 text-xs font-medium text-white transition hover:bg-[#3459C7]"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Open Role Access
+                      </button>
+                    </section>
+                  </ViewTransition>
+                )
               ) : null}
 
               {/* TRANSFER CUSTODY */}

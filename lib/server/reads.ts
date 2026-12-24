@@ -111,6 +111,28 @@ export async function readBatchBundleOnServer(
   );
 }
 
+export async function readWalletRolesOnServer(address: string): Promise<{
+  isRegulator: boolean;
+  isVerifiedManufacturer: boolean;
+  regulatorAddress: string;
+}> {
+  return withServerReadContract(
+    "regulator/verifiedManufacturers",
+    async (contract) => {
+      const [regulatorAddr, isManufacturer] = (await Promise.all([
+        contract.regulator(),
+        contract.verifiedManufacturers(address),
+      ])) as [string, boolean];
+
+      return {
+        isRegulator: regulatorAddr.toLowerCase() === address.toLowerCase(),
+        isVerifiedManufacturer: Boolean(isManufacturer),
+        regulatorAddress: regulatorAddr,
+      };
+    }
+  );
+}
+
 export async function readInventoryOnServer(): Promise<{
   contractAddress: string;
   chainId: number;

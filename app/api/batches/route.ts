@@ -1,8 +1,21 @@
 import { NextResponse } from "next/server";
 import { ContractReadError } from "@/lib/contract";
+import { getSessionRole } from "@/lib/server/auth";
 import { readInventoryOnServer } from "@/lib/server/reads";
 
 export async function GET() {
+  const role = await getSessionRole();
+  if (role !== "ADMIN" && role !== "SUPPLY_CHAIN") {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "UNAUTHORIZED",
+        error: "Access Restricted — Sign in with Supply or Admin passcode.",
+      },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const data = await readInventoryOnServer();
     return NextResponse.json(
