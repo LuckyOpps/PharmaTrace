@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Ban,
+  Boxes,
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
@@ -40,6 +41,7 @@ import {
   ShieldCheck,
   Thermometer,
   Truck,
+  WifiOff,
 } from "lucide-react";
 import {
   BatchStage,
@@ -49,8 +51,8 @@ import {
   TARGET_CHAIN_ID,
   TARGET_CHAIN_NAME,
   extractErrorMessage,
-  fetchAllBatchIds,
   fetchBatchBundle,
+  fetchInventoryRegistry,
   formatDateOnly,
   formatTimestamp,
   getAllowedNextStages,
@@ -58,13 +60,17 @@ import {
   getExplorerContractUrl,
   getExplorerTxUrl,
   getWriteContract,
+  isBatchNotFoundError,
   isContractConfigured,
+  isNetworkOrRpcError,
   parseBatchQrPayload,
   readWalletRoles,
   shortenAddress,
   switchToTargetNetwork,
   type BatchData,
   type CustodyRecord,
+  type InventoryItem,
+  type ReadErrorKind,
   type ScanRecord,
   type WalletSnapshot,
 } from "@/lib/contract";
@@ -75,6 +81,7 @@ import {
 } from "@/lib/qr-label";
 import { PasscodeModal, type AppRole } from "@/app/components/PasscodeModal";
 import { HeroCarousel } from "@/components/HeroCarousel";
+import { InventoryPanel } from "@/components/InventoryPanel";
 import {
   AnimatedCounter,
   SPRING_ACCORDION,
@@ -100,7 +107,7 @@ const QrScannerPanel = dynamic(
   }
 );
 
-type TabKey = "verify" | "custody" | "manufacturer";
+type TabKey = "verify" | "inventory" | "custody" | "manufacturer";
 
 interface StatusBanner {
   tone: "success" | "error" | "info" | "warning";
@@ -108,10 +115,14 @@ interface StatusBanner {
   detail?: string;
   txHash?: string;
   relayed?: boolean;
+  retryTarget?: { kind: "verify" | "custody"; batchId: string };
+  retryLabel?: string;
 }
 
 const RECENT_SCANS_STORAGE_KEY = "pharmatrace_recent_scans";
+const CREATED_BATCHES_STORAGE_KEY = "pharmatrace_created_batches";
 const MAX_RECENT_SCANS = 5;
+const MAX_CREATED_BATCHES = 20;
 
 function triggerAlertHaptic(): void {
   try {
@@ -447,9 +458,11 @@ function CustodyAccordion({ records }: { records: CustodyRecord[] }) {
 function NoticeBanner({
   banner,
   onDismiss,
+  onRetry,
 }: {
   banner: StatusBanner | null;
   onDismiss: () => void;
+  onRetry: (target: { kind: "verify" | "custody"; batchId: string }) => void;
 }) {
   const styles: Record<StatusBanner["tone"], string> = {
     success: "border-emerald-200 bg-emerald-50 text-emerald-900",
@@ -511,13 +524,25 @@ function NoticeBanner({
               ) : null}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="min-h-[28px] shrink-0 rounded-[4px] px-2.5 text-xs font-medium opacity-70 transition hover:bg-black/5 hover:opacity-100"
-          >
-            Dismiss
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {banner.retryTarget ? (
+              <button
+                type="button"
+                onClick={() => onRetry(banner.retryTarget!)}
+                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-[4px] bg-slate-900 px-2.5 text-xs font-medium text-white transition hover:bg-slate-800"
+              >
+                <RefreshCw className="h-3 w-3" />
+                {banner.retryLabel || "Retry"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="min-h-[28px] shrink-0 rounded-[4px] px-2.5 text-xs font-medium opacity-70 transition hover:bg-black/5 hover:opacity-100"
+            >
+              Dismiss
+            </button>
+          </div>
         </motion.div>
       ) : null}
     </AnimatePresence>
@@ -537,7 +562,10 @@ export default function PharmaTracePage() {
   const [banner, setBanner] = useState<StatusBanner | null>(null);
 
   const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [loadingRegistry, setLoadingRegistry] = useState(false);
+  const [createdBatches, setCreatedBatches] = useState<string[]>([]);
 
   // Manufacture & Recall Only
   const [newBatchId, setNewBatchId] = useState("");
@@ -577,7 +605,7 @@ export default function PharmaTracePage() {
   const [verifyError, setVerifyError] = useState<{
     batchId: string;
     message: string;
-    isNotFound: boolean;
+    kind: ReadErrorKind;
   } | null>(null);
   const [lastVerifyTxHash, setLastVerifyTxHash] = useState<string | null>(null);
   const [recentScans, setRecentScans] = useState<string[]>([]);
@@ -600,6 +628,26 @@ export default function PharmaTracePage() {
         );
       } catch {
         // Ignore storage quota / privacy mode errors
+      }
+      return next;
+    });
+  }, []);
+
+  const pushCreatedBatch = useCallback((batchId: string) => {
+    const clean = batchId.trim();
+    if (!clean) return;
+    setCreatedBatches((prev) => {
+      const next = [clean, ...prev.filter((id) => id !== clean)].slice(
+        0,
+        MAX_CREATED_BATCHES
+      );
+      try {
+        window.localStorage.setItem(
+          CREATED_BATCHES_STORAGE_KEY,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage errors
       }
       return next;
     });
@@ -633,6 +681,12 @@ export default function PharmaTracePage() {
         icon: ScanLine,
       },
       {
+        key: "inventory",
+        label: "Inventory",
+        mobileLabel: "Inventory",
+        icon: Boxes,
+      },
+      {
         key: "custody",
         label: "Transfer Custody",
         mobileLabel: "Transfer",
@@ -647,7 +701,7 @@ export default function PharmaTracePage() {
     ];
     if (role === "ADMIN") return all;
     if (role === "SUPPLY_CHAIN") return all.filter((t) => t.key !== "manufacturer");
-    return all.filter((t) => t.key === "verify");
+    return all.filter((t) => t.key === "verify" || t.key === "inventory");
   }, [role]);
 
   useEffect(() => {
@@ -715,12 +769,21 @@ export default function PharmaTracePage() {
   const refreshRegistry = useCallback(async () => {
     if (!configured) return;
     setLoadingRegistry(true);
+    setInventoryError(null);
     try {
-      const ids = await fetchAllBatchIds();
-      setBatchIds(ids);
-      setQrBatchId((prev) => prev || (ids.length > 0 ? ids[ids.length - 1] : ""));
-    } catch {
-      // Diagnostic logged by withReadContract
+      const registry = await fetchInventoryRegistry();
+      setBatchIds(registry.batchIds);
+      setInventoryItems(registry.items);
+      setQrBatchId(
+        (prev) =>
+          prev ||
+          (registry.batchIds.length > 0
+            ? registry.batchIds[registry.batchIds.length - 1]
+            : "")
+      );
+    } catch (err) {
+      const message = extractErrorMessage(err);
+      setInventoryError(message);
     } finally {
       setLoadingRegistry(false);
     }
@@ -857,12 +920,15 @@ export default function PharmaTracePage() {
       const allowed = getAllowedNextStages(bundle.batch.stage);
       if (allowed.length > 0) setNextStage(allowed[0]);
     } catch (err) {
+      const message = extractErrorMessage(err);
+      const isNetwork = isNetworkOrRpcError(err);
       setCustodyBatch(null);
       setCustodyRecords([]);
       setBanner({
-        tone: "error",
-        title: "Batch lookup failed",
-        detail: extractErrorMessage(err),
+        tone: isNetwork ? "warning" : "error",
+        title: isNetwork ? "Network / RPC Error — Retry" : "Batch lookup failed",
+        detail: message,
+        retryTarget: { kind: "custody", batchId: trimmed },
       });
     } finally {
       setCustodyLoading(false);
@@ -887,6 +953,21 @@ export default function PharmaTracePage() {
         setVerifiedScans(bundle.scans);
         setVerifyError(null);
         pushRecentScan(trimmed);
+        // Keep inventory row synced with freshly verified batch data
+        setInventoryItems((prev) => {
+          const entry: InventoryItem = {
+            batch: bundle.batch,
+            latestCustody:
+              bundle.custody.length > 0
+                ? bundle.custody[bundle.custody.length - 1]
+                : null,
+          };
+          const idx = prev.findIndex((item) => item.batch.batchId === trimmed);
+          if (idx === -1) return [entry, ...prev];
+          const copy = [...prev];
+          copy[idx] = entry;
+          return copy;
+        });
         if (
           bundle.batch.counterfeitFlagged ||
           bundle.batch.stage === BatchStage.Recalled
@@ -895,22 +976,41 @@ export default function PharmaTracePage() {
         }
       } catch (err) {
         const message = extractErrorMessage(err);
-        const lower = message.toLowerCase();
-        const isNotFound =
-          lower.includes("not found") ||
-          lower.includes("does not exist") ||
-          lower.includes("no batch");
+        const kind: ReadErrorKind = isBatchNotFoundError(err)
+          ? "not_found"
+          : isNetworkOrRpcError(err)
+            ? "network"
+            : "contract";
         setVerifyInputId(trimmed);
         setVerifiedBatch(null);
         setVerifiedCustody([]);
         setVerifiedScans([]);
-        setVerifyError({ batchId: trimmed, message, isNotFound });
-        triggerAlertHaptic();
-        setBanner({
-          tone: "error",
-          title: isNotFound ? "Unverified batch" : "Verification failed",
-          detail: message,
-        });
+        setVerifyError({ batchId: trimmed, message, kind });
+
+        if (kind === "not_found") {
+          triggerAlertHaptic();
+          setBanner({
+            tone: "error",
+            title: "Unverified / Potential Counterfeit",
+            detail: `Batch "${trimmed}" does not exist on Sepolia.`,
+            retryTarget: { kind: "verify", batchId: trimmed },
+          });
+        } else if (kind === "network") {
+          setBanner({
+            tone: "warning",
+            title: "Network / RPC Error — Retry",
+            detail:
+              "Could not reach Ethereum Sepolia right now. Your lookup was not flagged as counterfeit.",
+            retryTarget: { kind: "verify", batchId: trimmed },
+          });
+        } else {
+          setBanner({
+            tone: "warning",
+            title: "Verification Error",
+            detail: message,
+            retryTarget: { kind: "verify", batchId: trimmed },
+          });
+        }
       } finally {
         setVerifyLoading(false);
       }
@@ -918,7 +1018,7 @@ export default function PharmaTracePage() {
     [pushRecentScan]
   );
 
-  // Hydrate session-local Recent Scans from localStorage
+  // Hydrate session-local Recent Scans and Created Batches from localStorage
   useEffect(() => {
     let cancelled = false;
     const hydrate = async () => {
@@ -926,16 +1026,34 @@ export default function PharmaTracePage() {
       if (cancelled) return;
       try {
         const raw = window.localStorage.getItem(RECENT_SCANS_STORAGE_KEY);
-        if (!raw) return;
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const valid = parsed
-            .filter(
-              (item): item is string =>
-                typeof item === "string" && item.trim().length > 0
-            )
-            .slice(0, MAX_RECENT_SCANS);
-          if (!cancelled && valid.length > 0) setRecentScans(valid);
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const valid = parsed
+              .filter(
+                (item): item is string =>
+                  typeof item === "string" && item.trim().length > 0
+              )
+              .slice(0, MAX_RECENT_SCANS);
+            if (!cancelled && valid.length > 0) setRecentScans(valid);
+          }
+        }
+        const rawCreated = window.localStorage.getItem(
+          CREATED_BATCHES_STORAGE_KEY
+        );
+        if (rawCreated) {
+          const parsedCreated: unknown = JSON.parse(rawCreated);
+          if (Array.isArray(parsedCreated)) {
+            const validCreated = parsedCreated
+              .filter(
+                (item): item is string =>
+                  typeof item === "string" && item.trim().length > 0
+              )
+              .slice(0, MAX_CREATED_BATCHES);
+            if (!cancelled && validCreated.length > 0) {
+              setCreatedBatches(validCreated);
+            }
+          }
         }
       } catch {
         // Ignore storage errors
@@ -1064,6 +1182,7 @@ export default function PharmaTracePage() {
       };
 
       if (res.ok && data.ok) {
+        pushCreatedBatch(id);
         setQrBatchId(id);
         setNewBatchId("");
         setDrugName("");
@@ -1102,6 +1221,7 @@ export default function PharmaTracePage() {
         txHash: tx.hash,
       });
       await tx.wait();
+      pushCreatedBatch(id);
       setQrBatchId(id);
       setNewBatchId("");
       setDrugName("");
@@ -1757,7 +1877,17 @@ export default function PharmaTracePage() {
               </div>
             ) : null}
 
-            <NoticeBanner banner={banner} onDismiss={() => setBanner(null)} />
+            <NoticeBanner
+              banner={banner}
+              onDismiss={() => setBanner(null)}
+              onRetry={(target) => {
+                if (target.kind === "custody") {
+                  void loadBatchForCustody(target.batchId);
+                } else {
+                  void loadBatchForVerify(target.batchId);
+                }
+              }}
+            />
 
             {/* Smooth Blur-Fade + Lift Tab Content */}
             <AnimatePresence mode="wait">
@@ -1906,47 +2036,97 @@ export default function PharmaTracePage() {
                       <section className="card-editorial h-full space-y-5 rounded-[4px] p-6">
                         {!verifiedBatch ? (
                           verifyError ? (
-                            <motion.div
-                              key={`unverified-${verifyError.batchId}`}
-                              initial={{ opacity: 0, x: 0 }}
-                              animate={{
-                                opacity: 1,
-                                x: [0, -6, 6, -4, 4, 0],
-                              }}
-                              transition={{
-                                opacity: { duration: 0.2 },
-                                x: { duration: 0.4, ease: "easeOut" },
-                              }}
-                              className="flex min-h-[340px] flex-col items-center justify-center gap-4 text-center"
-                            >
-                              <div className="alert-rose-pulse w-full max-w-md rounded-[4px] border border-rose-400 bg-rose-50 p-5 text-left text-rose-950">
-                                <div className="flex items-start gap-3">
-                                  <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" />
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-bold text-rose-900 sm:text-base">
-                                      Unverified / Potential Counterfeit
-                                    </p>
-                                    <p className="mt-1 font-mono text-xs text-rose-800">
-                                      Batch: {verifyError.batchId}
-                                    </p>
-                                    <p className="mt-1.5 text-xs text-rose-700">
-                                      {verifyError.isNotFound
-                                        ? "This batch ID does not exist on the PharmaTrace Sepolia contract. Do not dispense until verified with the manufacturer."
-                                        : verifyError.message}
-                                    </p>
+                            verifyError.kind === "not_found" ? (
+                              <motion.div
+                                key={`unverified-${verifyError.batchId}`}
+                                initial={{ opacity: 0, x: 0 }}
+                                animate={{
+                                  opacity: 1,
+                                  x: [0, -6, 6, -4, 4, 0],
+                                }}
+                                transition={{
+                                  opacity: { duration: 0.2 },
+                                  x: { duration: 0.4, ease: "easeOut" },
+                                }}
+                                className="flex min-h-[340px] flex-col items-center justify-center gap-4 text-center"
+                              >
+                                <div className="alert-rose-pulse w-full max-w-md rounded-[4px] border border-rose-400 bg-rose-50 p-5 text-left text-rose-950">
+                                  <div className="flex items-start gap-3">
+                                    <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" />
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-bold text-rose-900 sm:text-base">
+                                        Unverified / Potential Counterfeit
+                                      </p>
+                                      <p className="mt-1 font-mono text-xs text-rose-800">
+                                        Batch: {verifyError.batchId}
+                                      </p>
+                                      <p className="mt-1.5 text-xs text-rose-700">
+                                        This batch ID does not exist on the PharmaTrace Sepolia contract. Do not dispense until verified with the manufacturer.
+                                      </p>
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <a
-                                href={getExplorerContractUrl()}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#3E6AE1] transition hover:text-[#3459C7]"
+                                <a
+                                  href={getExplorerContractUrl()}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#3E6AE1] transition hover:text-[#3459C7]"
+                                >
+                                  View On-Chain Proof
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              </motion.div>
+                            ) : (
+                              <motion.div
+                                key={`rpc-error-${verifyError.batchId}`}
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.22 }}
+                                className="flex min-h-[340px] flex-col items-center justify-center gap-4 text-center"
                               >
-                                View On-Chain Proof
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            </motion.div>
+                                <div className="w-full max-w-md rounded-[4px] border border-amber-300 bg-amber-50 p-5 text-left text-amber-950">
+                                  <div className="flex items-start gap-3">
+                                    <WifiOff className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-bold text-amber-900 sm:text-base">
+                                        {verifyError.kind === "network"
+                                          ? "Network / RPC Error — Retry"
+                                          : "Verification Error"}
+                                      </p>
+                                      <p className="mt-1 font-mono text-xs text-amber-800">
+                                        Batch: {verifyError.batchId}
+                                      </p>
+                                      <p className="mt-1.5 text-xs text-amber-800/90">
+                                        {verifyError.kind === "network"
+                                          ? "Could not reach Ethereum Sepolia RPC nodes right now. This batch was NOT flagged as counterfeit."
+                                          : verifyError.message}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void loadBatchForVerify(verifyError.batchId)
+                                    }
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] bg-[#3E6AE1] px-4 text-xs font-medium text-white transition hover:bg-[#3459C7]"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                    Retry lookup
+                                  </button>
+                                  <a
+                                    href={getExplorerContractUrl()}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-[#3E6AE1]"
+                                  >
+                                    View On-Chain Proof
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                </div>
+                              </motion.div>
+                            )
                           ) : (
                             <div className="flex min-h-[380px] flex-col items-center justify-center gap-3 text-center">
                               <div className="flex h-12 w-12 items-center justify-center rounded-[4px] border border-slate-200 bg-slate-50 text-slate-700">
@@ -2216,6 +2396,38 @@ export default function PharmaTracePage() {
                       </section>
                     </div>
                   </div>
+                </ViewTransition>
+              ) : null}
+
+              {/* INVENTORY */}
+              {activeTab === "inventory" ? (
+                <ViewTransition key="view-inventory" className="space-y-5">
+                  <InventoryPanel
+                    items={inventoryItems}
+                    batchIds={batchIds}
+                    recentScans={recentScans}
+                    createdBatches={createdBatches}
+                    loading={loadingRegistry}
+                    error={inventoryError}
+                    canTransfer={role === "ADMIN" || role === "SUPPLY_CHAIN"}
+                    onRefresh={() => void refreshRegistry()}
+                    onVerify={(id) => {
+                      setActiveTab("verify");
+                      setVerifyInputId(id);
+                      void loadBatchForVerify(id);
+                      const el = document.getElementById("workspace");
+                      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    onTransfer={(id) => {
+                      setCustodyLookupId(id);
+                      if (role === "ADMIN" || role === "SUPPLY_CHAIN") {
+                        setActiveTab("custody");
+                        void loadBatchForCustody(id);
+                      } else {
+                        setAuthModalOpen(true);
+                      }
+                    }}
+                  />
                 </ViewTransition>
               ) : null}
 

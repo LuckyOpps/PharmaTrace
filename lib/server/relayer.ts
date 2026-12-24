@@ -1,8 +1,10 @@
 import { Contract, JsonRpcProvider, Network, Wallet, ZeroAddress, isAddress } from "ethers";
 import {
   DEFAULT_CONTRACT_ADDRESS,
-  DEFAULT_SEPOLIA_RPCS,
   PHARMATRACE_ABI,
+  RPC_TIMEOUT_MS,
+  getReadRpcUrls,
+  withTimeout,
 } from "@/lib/contract";
 
 const PRIVATE_KEY_PATTERN = /^(0x)?[0-9a-fA-F]{64}$/;
@@ -25,8 +27,7 @@ export function getServerContractConfig(): {
     rawAddr && isAddress(rawAddr) && rawAddr !== ZeroAddress
       ? rawAddr
       : DEFAULT_CONTRACT_ADDRESS;
-  const rpcUrl =
-    process.env.NEXT_PUBLIC_RPC_URL?.trim() || DEFAULT_SEPOLIA_RPCS[0];
+  const rpcUrl = getReadRpcUrls()[0];
   const relayerPrivateKey = normalizePrivateKey(
     process.env.RELAYER_PRIVATE_KEY ?? ""
   );
@@ -54,7 +55,7 @@ export async function getRelayerContract(): Promise<{
   contract: Contract;
   provider: JsonRpcProvider;
 }> {
-  const { contractAddress, rpcUrl, relayerPrivateKey } =
+  const { contractAddress, relayerPrivateKey } =
     getServerContractConfig();
 
   if (!relayerPrivateKey) {
@@ -64,9 +65,7 @@ export async function getRelayerContract(): Promise<{
     throw new Error("CONTRACT_NOT_CONFIGURED");
   }
 
-  const candidates = [rpcUrl, ...DEFAULT_SEPOLIA_RPCS].filter(
-    (url, idx, arr) => url && arr.indexOf(url) === idx
-  );
+  const candidates = getReadRpcUrls();
 
   let lastErr: Error | null = null;
   for (const url of candidates) {
@@ -74,7 +73,11 @@ export async function getRelayerContract(): Promise<{
       const provider = new JsonRpcProvider(url, SEPOLIA_NETWORK, {
         staticNetwork: SEPOLIA_NETWORK,
       });
-      const bytecode = await provider.getCode(contractAddress);
+      const bytecode = await withTimeout(
+        provider.getCode(contractAddress),
+        RPC_TIMEOUT_MS,
+        `getCode via ${url}`
+      );
       if (!bytecode || bytecode === "0x") {
         lastErr = new Error("CONTRACT_NOT_DEPLOYED");
         continue;

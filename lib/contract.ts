@@ -57,9 +57,34 @@ export const DEFAULT_CONTRACT_ADDRESS =
   "0xd580F69808416B7535F1d7600AB7d5059f3Bf629";
 export const DEFAULT_SEPOLIA_RPCS = [
   "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://rpc.sepolia.org",
   "https://sepolia.drpc.org",
-  "https://1rpc.io/sepolia",
+  "https://1rpc.io/sepolia", // last resort only
 ] as const;
+
+export const RPC_TIMEOUT_MS = 7000;
+
+export type ReadErrorKind = "not_found" | "network" | "contract";
+
+export class ContractReadError extends Error {
+  kind: ReadErrorKind;
+  constructor(kind: ReadErrorKind, message: string) {
+    super(message);
+    this.name = "ContractReadError";
+    this.kind = kind;
+  }
+}
+
+export interface InventoryItem {
+  batch: BatchData;
+  latestCustody: CustodyRecord | null;
+}
+
+export interface BatchBundle {
+  batch: BatchData;
+  custody: CustodyRecord[];
+  scans: ScanRecord[];
+}
 
 const rawEnvContract = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim() ?? "";
 export const CONTRACT_ADDRESS =
@@ -175,18 +200,76 @@ export function getEthereumProvider(): EthereumProvider | null {
   return window.ethereum ?? null;
 }
 
+function isLastResortRpc(url: string): boolean {
+  return /(^|\/\/|\.)1rpc\.io(\/|$)/i.test(url.trim());
+}
+
 export function getReadRpcUrls(): string[] {
   const candidates = [RPC_URL, ...DEFAULT_SEPOLIA_RPCS];
   const seen = new Set<string>();
-  const urls: string[] = [];
+  const primary: string[] = [];
+  const lastResort: string[] = [];
   for (const url of candidates) {
     const trimmed = url.trim();
-    if (trimmed && !seen.has(trimmed)) {
-      seen.add(trimmed);
-      urls.push(trimmed);
-    }
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    if (isLastResortRpc(trimmed)) lastResort.push(trimmed);
+    else primary.push(trimmed);
   }
-  return urls;
+  return [...primary, ...lastResort];
+}
+
+export function withTimeout<T>(
+  promise: Promise<T>,
+  ms = RPC_TIMEOUT_MS,
+  label = "RPC request"
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+export function isBatchNotFoundError(err: unknown): boolean {
+  if (err instanceof ContractReadError) return err.kind === "not_found";
+  const text = extractErrorMessage(err).toLowerCase();
+  return (
+    text.includes("batch not found") ||
+    text.includes("does not exist") ||
+    text.includes("no batch")
+  );
+}
+
+export function isNetworkOrRpcError(err: unknown): boolean {
+  if (err instanceof ContractReadError) return err.kind === "network";
+  const text = extractErrorMessage(err).toLowerCase();
+  return (
+    text.includes("failed to fetch") ||
+    text.includes("network error") ||
+    text.includes("network_error") ||
+    text.includes("timed out") ||
+    text.includes("timeout") ||
+    text.includes("econnreset") ||
+    text.includes("enotfound") ||
+    text.includes("429") ||
+    text.includes("rate limit") ||
+    text.includes("too many requests") ||
+    text.includes("rpc") ||
+    text.includes("service unavailable") ||
+    text.includes("could not detect network") ||
+    text.includes("server_error")
+  );
 }
 
 /**
@@ -255,18 +338,24 @@ async function withReadContract<T>(
   fn: (contract: Contract, rpcUrl: string) => Promise<T>
 ): Promise<T> {
   if (!isContractConfigured()) {
-    throw new Error(
+    throw new ContractReadError(
+      "contract",
       `Contract address is invalid or missing (${CONTRACT_ADDRESS || "empty"}).`
     );
   }
 
   const rpcUrls = getReadRpcUrls();
   let lastError: string | null = null;
+  let sawNetworkError = false;
 
   for (const rpcUrl of rpcUrls) {
     try {
       const { provider } = getReadProvider(rpcUrl);
-      const code = await provider.getCode(CONTRACT_ADDRESS);
+      const code = await withTimeout(
+        provider.getCode(CONTRACT_ADDRESS),
+        RPC_TIMEOUT_MS,
+        `getCode via ${rpcUrl}`
+      );
       if (!code || code === "0x") {
         const msg = `No contract bytecode found at ${CONTRACT_ADDRESS} on Sepolia (${TARGET_CHAIN_ID}) via ${rpcUrl}. Check NEXT_PUBLIC_CONTRACT_ADDRESS.`;
         console.warn("[PharmaTrace]", msg);
@@ -275,7 +364,11 @@ async function withReadContract<T>(
       }
 
       const contract = new Contract(CONTRACT_ADDRESS, PHARMATRACE_ABI, provider);
-      return await fn(contract, rpcUrl);
+      return await withTimeout(
+        fn(contract, rpcUrl),
+        RPC_TIMEOUT_MS * 2,
+        `${method}() via ${rpcUrl}`
+      );
     } catch (err) {
       const diagnostic = formatReadDiagnostic(method, batchId, rpcUrl, err);
       console.warn("[PharmaTrace]", diagnostic);
@@ -288,14 +381,25 @@ async function withReadContract<T>(
         typeof (err as { reason?: string }).reason === "string" &&
         (err as { reason: string }).reason.startsWith("PharmaTrace:")
       ) {
-        throw new Error(diagnostic);
+        const isNotFound = (err as { reason: string }).reason
+          .toLowerCase()
+          .includes("batch not found");
+        throw new ContractReadError(
+          isNotFound ? "not_found" : "contract",
+          diagnostic
+        );
+      }
+
+      if (isNetworkOrRpcError(err)) {
+        sawNetworkError = true;
       }
     }
   }
 
-  throw new Error(
+  throw new ContractReadError(
+    sawNetworkError ? "network" : "contract",
     lastError ??
-      `Unable to execute ${method}() on ${CONTRACT_ADDRESS} across all Sepolia RPC endpoints.`
+      `Unable to reach Sepolia RPC endpoints for ${method}() on ${CONTRACT_ADDRESS}.`
   );
 }
 
@@ -455,28 +559,27 @@ export function normalizeScanRecord(raw: RawScanTuple): ScanRecord {
   };
 }
 
-export async function fetchBatchBundle(batchId: string): Promise<{
-  batch: BatchData;
-  custody: CustodyRecord[];
-  scans: ScanRecord[];
-}> {
-  const cleanId = parseBatchQrPayload(batchId);
-  if (!cleanId) {
-    throw new Error("Please enter a valid Batch ID.");
-  }
-
+async function fetchBatchBundleDirect(batchId: string): Promise<BatchBundle> {
   return withReadContract(
     "getBatch/getCustodyHistory/getScanHistory",
-    cleanId,
+    batchId,
     async (contract) => {
       const [rawBatch, rawCustody, rawScans] = (await Promise.all([
-        contract.getBatch(cleanId),
-        contract.getCustodyHistory(cleanId),
-        contract.getScanHistory(cleanId),
+        contract.getBatch(batchId),
+        contract.getCustodyHistory(batchId),
+        contract.getScanHistory(batchId),
       ])) as [RawBatchTuple, RawCustodyTuple[], RawScanTuple[]];
 
+      const batch = normalizeBatch(rawBatch);
+      if (!batch.exists) {
+        throw new ContractReadError(
+          "not_found",
+          `Batch "${batchId}" was not found on Sepolia.`
+        );
+      }
+
       return {
-        batch: normalizeBatch(rawBatch),
+        batch,
         custody: rawCustody.map(normalizeCustodyRecord),
         scans: rawScans.map(normalizeScanRecord),
       };
@@ -484,11 +587,133 @@ export async function fetchBatchBundle(batchId: string): Promise<{
   );
 }
 
-export async function fetchAllBatchIds(): Promise<string[]> {
+/**
+ * Fetches a full batch bundle.
+ * In the browser, prefers the Next.js server-side read API (/api/batches/[batchId])
+ * to avoid CORS, Brave Shields, and flaky browser-side RPC blocks, then falls
+ * back cleanly to the ordered client-side Sepolia RPC chain.
+ */
+export async function fetchBatchBundle(batchId: string): Promise<BatchBundle> {
+  const cleanId = parseBatchQrPayload(batchId);
+  if (!cleanId) {
+    throw new ContractReadError("not_found", "Please enter a valid Batch ID.");
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      const res = await withTimeout(
+        fetch(`/api/batches/${encodeURIComponent(cleanId)}`, {
+          cache: "no-store",
+        }),
+        RPC_TIMEOUT_MS * 2,
+        "Server batch lookup"
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        batch?: BatchData;
+        custody?: CustodyRecord[];
+        scans?: ScanRecord[];
+      };
+
+      if (res.ok && data.ok && data.batch) {
+        return {
+          batch: data.batch,
+          custody: Array.isArray(data.custody) ? data.custody : [],
+          scans: Array.isArray(data.scans) ? data.scans : [],
+        };
+      }
+
+      if (res.status === 404 && data.code === "BATCH_NOT_FOUND") {
+        throw new ContractReadError(
+          "not_found",
+          data.error || `Batch "${cleanId}" was not found on Sepolia.`
+        );
+      }
+      // For 5xx / RPC_UNAVAILABLE, fall through to direct Sepolia fallback chain
+    } catch (err) {
+      if (err instanceof ContractReadError && err.kind === "not_found") {
+        throw err;
+      }
+      console.warn(
+        "[PharmaTrace] Server read route failed; falling back to direct Sepolia RPC:",
+        extractErrorMessage(err)
+      );
+    }
+  }
+
+  return fetchBatchBundleDirect(cleanId);
+}
+
+async function fetchAllBatchIdsDirect(): Promise<string[]> {
   return withReadContract("getAllBatchIds", undefined, async (contract) => {
     const ids = (await contract.getAllBatchIds()) as string[];
     return Array.from(ids);
   });
+}
+
+export async function fetchInventoryRegistry(): Promise<{
+  count: number;
+  batchIds: string[];
+  items: InventoryItem[];
+}> {
+  if (typeof window !== "undefined") {
+    try {
+      const res = await withTimeout(
+        fetch("/api/batches", { cache: "no-store" }),
+        RPC_TIMEOUT_MS * 2,
+        "Server inventory lookup"
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        count?: number;
+        batchIds?: string[];
+        items?: InventoryItem[];
+      };
+      if (res.ok && data.ok && Array.isArray(data.batchIds)) {
+        return {
+          count:
+            typeof data.count === "number" ? data.count : data.batchIds.length,
+          batchIds: data.batchIds,
+          items: Array.isArray(data.items) ? data.items : [],
+        };
+      }
+    } catch (err) {
+      console.warn(
+        "[PharmaTrace] Server inventory route failed; falling back to direct Sepolia RPC:",
+        extractErrorMessage(err)
+      );
+    }
+  }
+
+  const ids = await fetchAllBatchIdsDirect();
+  const items: InventoryItem[] = [];
+  for (const id of ids.slice(0, 50)) {
+    try {
+      const bundle = await fetchBatchBundleDirect(id);
+      items.push({
+        batch: bundle.batch,
+        latestCustody:
+          bundle.custody.length > 0
+            ? bundle.custody[bundle.custody.length - 1]
+            : null,
+      });
+    } catch {
+      // Skip individual failed item hydration; ID stays in batchIds
+    }
+  }
+
+  return {
+    count: ids.length,
+    batchIds: ids,
+    items,
+  };
+}
+
+export async function fetchAllBatchIds(): Promise<string[]> {
+  const registry = await fetchInventoryRegistry();
+  return registry.batchIds;
 }
 
 export function getAllowedNextStages(current: BatchStage): BatchStage[] {
